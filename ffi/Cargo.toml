@@ -3,10 +3,19 @@ name = "kfil-ffi"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
 
 [lib]
 crate-type = ["cdylib", "lib"]
 name = "kfil_ffi"
 
+[[bin]]
+name = "uniffi-bindgen"
+path = "uniffi-bindgen.rs"
+
 [dependencies]
 kfil-engine = { path = "../engine" }
+uniffi = { version = "0.33", features = ["cli"] }
+thiserror = "2"
+anyhow = "1"
+image = { version = "0.25", default-features = false }

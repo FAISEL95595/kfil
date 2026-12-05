@@ -7,7 +7,10 @@ pub struct ImageSig {
     pub ph: [u64; 8],
     pub dh: u64,
     pub flat: bool,
+    pub crops: [u64; 3],
 }
+
+pub const CROPS: [f32; 3] = [0.9, 0.8, 0.7];
 
 pub struct Decoded {
     pub gray: GrayImage,
@@ -125,7 +128,16 @@ pub fn sig_from_gray(g: &GrayImage) -> ImageSig {
             i += 1;
         }
     }
-    ImageSig { ph, dh, flat: sd < 4.0 }
+    let mut crops = [0u64; 3];
+    for (i, c) in CROPS.iter().enumerate() {
+        let cw = ((g.width() as f32) * c).round().max(8.0) as u32;
+        let ch = ((g.height() as f32) * c).round().max(8.0) as u32;
+        let x0 = (g.width() - cw.min(g.width())) / 2;
+        let y0 = (g.height() - ch.min(g.height())) / 2;
+        let sub = imageops::crop_imm(g, x0, y0, cw.min(g.width()), ch.min(g.height())).to_image();
+        crops[i] = phash_only(&sub).0;
+    }
+    ImageSig { ph, dh, flat: sd < 4.0, crops }
 }
 
 impl ImageSig {
@@ -136,6 +148,9 @@ impl ImageSig {
         }
         v.extend_from_slice(&self.dh.to_le_bytes());
         v.push(self.flat as u8);
+        for c in self.crops {
+            v.extend_from_slice(&c.to_le_bytes());
+        }
         v
     }
 
@@ -148,7 +163,13 @@ impl ImageSig {
             *p = u64::from_le_bytes(b[i * 8..i * 8 + 8].try_into().ok()?);
         }
         let dh = u64::from_le_bytes(b[64..72].try_into().ok()?);
-        Some(ImageSig { ph, dh, flat: b[72] != 0 })
+        let mut crops = [0u64; 3];
+        if b.len() >= 97 {
+            for (i, c) in crops.iter_mut().enumerate() {
+                *c = u64::from_le_bytes(b[73 + i * 8..81 + i * 8].try_into().ok()?);
+            }
+        }
+        Some(ImageSig { ph, dh, flat: b[72] != 0, crops })
     }
 }
 

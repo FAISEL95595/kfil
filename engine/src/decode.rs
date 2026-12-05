@@ -23,6 +23,9 @@ pub trait HostDecoder: Send + Sync {
     fn audio(&self, path: &str, max_seconds: f64, sink: &mut dyn AudioSink) -> Result<()>;
     fn video(&self, path: &str, step: f64, w: u32, h: u32, max_seconds: f64) -> Result<VideoFrames>;
     fn image(&self, path: &str, max_side: u32) -> Result<(GrayImage, u32, u32)>;
+    fn prefer_images(&self) -> bool {
+        false
+    }
 }
 
 pub type Host = Arc<dyn HostDecoder>;
@@ -34,7 +37,10 @@ pub struct Ffmpeg {
 
 impl Ffmpeg {
     pub fn find() -> Option<Ffmpeg> {
-        let dir = std::env::var("KFIL_FFMPEG_DIR").ok();
+        Ffmpeg::at(std::env::var("KFIL_FFMPEG_DIR").ok())
+    }
+
+    pub fn at(dir: Option<String>) -> Option<Ffmpeg> {
         let pick = |name: &str| -> String {
             match &dir {
                 Some(d) => {

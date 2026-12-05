@@ -4,3 +4,11 @@ __pycache__/
 *.db
 *.db-wal
 *.db-shm
+/apps/android/src/main/jniLibs/
+/apps/desktop/src/main/resources/linux-*/
+/apps/desktop/src/main/resources/win32-*/
+/apps/desktop/src/main/resources/darwin-*/
+/apps/**/build/
+/apps/.gradle/
+/apps/.kotlin/
+/apps/local.properties

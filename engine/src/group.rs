@@ -52,6 +52,7 @@ fn rank(r: Rel) -> u8 {
         Rel::SameImage => 3,
         Rel::ContainedVideo => 4,
         Rel::ContainedAudio => 5,
+        Rel::CroppedImage => 6,
         Rel::SimilarImage => 6,
         Rel::PartialVideo => 7,
         Rel::PartialAudio => 8,
@@ -107,7 +108,7 @@ fn auto_select(rel: Rel, kind: Kind) -> bool {
 }
 
 pub fn build(store: &Store, opt: &GroupOptions) -> Result<Vec<Group>> {
-    let mut rels = vec![Rel::Identical, Rel::SameImage, Rel::SameAudio, Rel::SameVideo, Rel::ContainedAudio, Rel::ContainedVideo];
+    let mut rels = vec![Rel::Identical, Rel::SameImage, Rel::CroppedImage, Rel::SameAudio, Rel::SameVideo, Rel::ContainedAudio, Rel::ContainedVideo];
     if opt.include_partial {
         rels.push(Rel::PartialAudio);
         rels.push(Rel::PartialVideo);
@@ -116,7 +117,7 @@ pub fn build(store: &Store, opt: &GroupOptions) -> Result<Vec<Group>> {
         rels.push(Rel::SimilarImage);
     }
     let rows = store.matches_of(&rels)?;
-    let merging = |r: Rel| r.strong() || r == Rel::SimilarImage;
+    let merging = |r: Rel| r.strong() || r == Rel::SimilarImage || r == Rel::CroppedImage;
     let mut parent: HashMap<i64, i64> = HashMap::new();
     for (a, b, _, _, _) in &rows {
         parent.entry(*a).or_insert(*a);

@@ -21,7 +21,7 @@ impl AlignParams {
 
     pub fn video(step: f64) -> AlignParams {
         let fps = 1.0 / step;
-        AlignParams { fps, bits: 64, min_overlap_s: (3.0 * step).max(4.0), win_s: (3.0 * step).max(3.0), thr: 0.22, gap_s: (2.0 * step).max(3.0), topk: 5 }
+        AlignParams { fps, bits: 64, min_overlap_s: (3.0 * step).max(4.0), win_s: (3.0 * step).max(3.0), thr: 0.27, gap_s: (2.0 * step).max(3.0), topk: 5 }
     }
 }
 
@@ -135,7 +135,9 @@ pub fn best_run(a: &[u64], b: &[u64], lag: i64, p: &AlignParams) -> Aligned {
         .map(|k| {
             let x = a[i0 + k];
             let y = b[j0 + k];
-            if x == FLAT || y == FLAT {
+            if x == FLAT && y == FLAT {
+                0.15
+            } else if x == FLAT || y == FLAT {
                 0.5
             } else {
                 (x ^ y).count_ones() as f32 / bits

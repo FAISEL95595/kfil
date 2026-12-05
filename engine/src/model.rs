@@ -112,6 +112,7 @@ pub enum Rel {
     ContainedVideo,
     PartialVideo,
     Jingle,
+    CroppedImage,
 }
 
 impl Rel {
@@ -127,6 +128,7 @@ impl Rel {
             Rel::ContainedVideo => 8,
             Rel::PartialVideo => 9,
             Rel::Jingle => 10,
+            Rel::CroppedImage => 11,
         }
     }
 
@@ -142,6 +144,7 @@ impl Rel {
             8 => Rel::ContainedVideo,
             9 => Rel::PartialVideo,
             10 => Rel::Jingle,
+            11 => Rel::CroppedImage,
             _ => return None,
         })
     }
@@ -166,6 +169,7 @@ impl Rel {
             Rel::ContainedVideo => "contained_video",
             Rel::PartialVideo => "partial_video",
             Rel::Jingle => "jingle",
+            Rel::CroppedImage => "cropped_image",
         }
     }
 }

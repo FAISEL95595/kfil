@@ -14,6 +14,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 pub const IMG_CAND: u32 = 14;
 pub const IMG_SAME: u32 = 10;
 pub const IMG_DH_SAME: u32 = 18;
+pub const IMG_CROP_SAME: u32 = 8;
 pub const PARTIAL_S: f64 = 20.0;
 pub const JINGLE_MAX_S: f64 = 75.0;
 
@@ -54,6 +55,7 @@ pub fn match_images(store: &Mutex<Store>, ctl: &Control, prog: &Progress) -> Res
         buckets.push(m);
     }
     let mut best: HashMap<(u32, u32), (u32, u8)> = HashMap::new();
+    let mut cropped: HashMap<(u32, u32), (u32, u8)> = HashMap::new();
     for (i, (_, s)) in sigs.iter().enumerate() {
         if i % 2048 == 0 {
             if ctl.cancelled() {
@@ -64,8 +66,11 @@ pub fn match_images(store: &Mutex<Store>, ctl: &Control, prog: &Progress) -> Res
         if s.flat {
             continue;
         }
-        for o in 0..8u8 {
-            let q = s.ph[o as usize];
+        for o in 0..11u8 {
+            let q = if o < 8 { s.ph[o as usize] } else { s.crops[(o - 8) as usize] };
+            if o >= 8 && q == 0 {
+                continue;
+            }
             for (t, (rot, cb)) in tables.iter().enumerate() {
                 let chunks = 64 / cb;
                 let qv = q.rotate_left(*rot);
@@ -85,7 +90,7 @@ pub fn match_images(store: &Mutex<Store>, ctl: &Control, prog: &Progress) -> Res
                                 continue;
                             }
                             let (k, oo) = if i < j { ((i as u32, j as u32), o) } else { ((j as u32, i as u32), inverse_orient(o)) };
-                            let e = best.entry(k).or_insert((u32::MAX, 0));
+                            let e = if o >= 8 { cropped.entry(k).or_insert((u32::MAX, 0)) } else { best.entry(k).or_insert((u32::MAX, 0)) };
                             if d < e.0 || (d == e.0 && oo == 0) {
                                 *e = (d, oo);
                             }
@@ -96,8 +101,18 @@ pub fn match_images(store: &Mutex<Store>, ctl: &Control, prog: &Progress) -> Res
         }
     }
     let mut st = store.lock();
-    st.delete_rels(&[Rel::SameImage])?;
+    st.delete_rels(&[Rel::SameImage, Rel::CroppedImage])?;
     let mut found = 0;
+    for (k, (d, o)) in &cropped {
+        if *d > IMG_CROP_SAME || best.get(k).map(|b| b.0 <= IMG_SAME).unwrap_or(false) {
+            continue;
+        }
+        let (a, _) = &sigs[k.0 as usize];
+        let (b, _) = &sigs[k.1 as usize];
+        let detail = MatchDetail { orient: 0, dist: *d, speed: 1.0, cov_a: *o as f64, ..Default::default() };
+        st.put_match(*a, *b, Rel::CroppedImage, 1.0 - *d as f64 / 64.0, &detail)?;
+        found += 1;
+    }
     for ((i, j), (d, o)) in best {
         let (a, sa) = &sigs[i as usize];
         let (b, sb) = &sigs[j as usize];

@@ -16,57 +16,64 @@ pub struct VideoSig {
     pub frames: Vec<u64>,
 }
 
-fn crop_box(vf: &VideoFrames) -> (u32, u32, u32, u32) {
-    let (w, h) = (vf.width, vf.height);
-    let mut row_max = vec![0f32; h as usize];
-    let mut col_max = vec![0f32; w as usize];
-    let stride = (vf.frames.len() / 40).max(1);
-    for f in vf.frames.iter().step_by(stride) {
-        for y in 0..h {
-            let mut s = 0u32;
-            for x in 0..w {
-                s += f[(y * w + x) as usize] as u32;
-            }
-            let m = s as f32 / w as f32;
-            if m > row_max[y as usize] {
-                row_max[y as usize] = m;
-            }
-        }
+fn profiles(f: &[u8], w: u32, h: u32) -> (Vec<f32>, Vec<f32>) {
+    let mut rows = vec![0f32; h as usize];
+    let mut cols = vec![0f32; w as usize];
+    for y in 0..h {
         for x in 0..w {
-            let mut s = 0u32;
-            for y in 0..h {
-                s += f[(y * w + x) as usize] as u32;
-            }
-            let m = s as f32 / h as f32;
-            if m > col_max[x as usize] {
-                col_max[x as usize] = m;
-            }
+            let v = f[(y * w + x) as usize] as f32;
+            rows[y as usize] += v;
+            cols[x as usize] += v;
         }
     }
-    let dark = 20.0;
-    let top = row_max.iter().position(|v| *v > dark).unwrap_or(0) as u32;
-    let bottom = h - row_max.iter().rev().position(|v| *v > dark).unwrap_or(0) as u32;
-    let left = col_max.iter().position(|v| *v > dark).unwrap_or(0) as u32;
-    let right = w - col_max.iter().rev().position(|v| *v > dark).unwrap_or(0) as u32;
-    if bottom <= top + h / 4 || right <= left + w / 4 {
-        return (0, 0, w, h);
+    for r in rows.iter_mut() {
+        *r /= w as f32;
     }
-    (left, top, right - left, bottom - top)
+    for c in cols.iter_mut() {
+        *c /= h as f32;
+    }
+    (rows, cols)
+}
+
+fn box_from(rows: &[f32], cols: &[f32], w: u32, h: u32) -> (u32, u32, u32, u32) {
+    let dark = 20.0;
+    let top = rows.iter().position(|v| *v > dark).unwrap_or(0) as u32;
+    let bottom = h - rows.iter().rev().position(|v| *v > dark).unwrap_or(0) as u32;
+    let left = cols.iter().position(|v| *v > dark).unwrap_or(0) as u32;
+    let right = w - cols.iter().rev().position(|v| *v > dark).unwrap_or(0) as u32;
+    let (l, t, r, b) = if bottom <= top + h / 4 || right <= left + w / 4 { (0, 0, w, h) } else { (left, top, right, bottom) };
+    let mx = (r - l) * 12 / 100;
+    let my = (b - t) * 12 / 100;
+    (l + mx, t + my, (r - l) - 2 * mx, (b - t) - 2 * my)
 }
 
 pub fn sig_from_frames(vf: &VideoFrames) -> VideoSig {
-    let (x0, y0, cw, ch) = crop_box(vf);
-    let frames = vf
-        .frames
-        .iter()
-        .map(|f| {
-            let g = GrayImage::from_raw(vf.width, vf.height, f.clone()).unwrap_or_else(|| GrayImage::new(vf.width, vf.height));
+    let (w, h) = (vf.width, vf.height);
+    let prof: Vec<(Vec<f32>, Vec<f32>)> = vf.frames.iter().map(|f| profiles(f, w, h)).collect();
+    let half = ((15.0 / vf.step).round() as usize).max(2);
+    let n = vf.frames.len();
+    let frames = (0..n)
+        .map(|i| {
+            let lo = i.saturating_sub(half);
+            let hi = (i + half + 1).min(n);
+            let mut rows = vec![0f32; h as usize];
+            let mut cols = vec![0f32; w as usize];
+            for (pr, pc) in &prof[lo..hi] {
+                for (a, b) in rows.iter_mut().zip(pr) {
+                    *a = a.max(*b);
+                }
+                for (a, b) in cols.iter_mut().zip(pc) {
+                    *a = a.max(*b);
+                }
+            }
+            let (x0, y0, cw, ch) = box_from(&rows, &cols, w, h);
+            let g = GrayImage::from_raw(w, h, vf.frames[i].clone()).unwrap_or_else(|| GrayImage::new(w, h));
             let c = imageops::crop_imm(&g, x0, y0, cw, ch).to_image();
-            let (h, flat) = phash_only(&c);
+            let (hash, flat) = phash_only(&c);
             if flat {
                 FLAT
             } else {
-                h
+                hash
             }
         })
         .collect();

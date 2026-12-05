@@ -207,6 +207,10 @@ impl Engine {
         Ok(level::estimate(&self.inventory()?, dev, bench, threads))
     }
 
+    pub fn has_host(&self) -> bool {
+        self.inner.host.is_some()
+    }
+
     pub fn db_path(&self) -> String {
         self.inner.db.clone()
     }
@@ -288,25 +292,25 @@ fn run(inner: &Inner, cfg: &RunConfig, ctl: &Arc<Control>) -> Result<()> {
 
     set_phase(inner, 2);
     if cfg.rules.images {
-        let todo = store.lock().todo_sig(&[Kind::Image], SIG_IMAGE, 1)?;
+        let todo = store.lock().todo_sig(&[Kind::Image], SIG_IMAGE, 2)?;
         inner.total.store(todo.len(), Ordering::SeqCst);
         if !run_items(ctl, todo, |_, f| {
             *inner.current.lock() = f.path.clone();
-            let r = match imagesig::decode_small(&f.path) {
-                Ok(d) => Ok((imagesig::sig_from_gray(&d.gray), d.width, d.height)),
-                Err(e) => match host {
-                    Some(h) => h.image(&f.path, 128).map(|(g, w, hh)| (imagesig::sig_from_gray(&g), w, hh)),
-                    None => Err(e),
-                },
+            let via_host = |h: &Host| h.image(&f.path, 128).map(|(g, w, hh)| (imagesig::sig_from_gray(&g), w, hh));
+            let internal = || imagesig::decode_small(&f.path).map(|d| (imagesig::sig_from_gray(&d.gray), d.width, d.height));
+            let r = match host {
+                Some(h) if h.prefer_images() => via_host(h).or_else(|_| internal()),
+                Some(h) => internal().or_else(|_| via_host(h)),
+                None => internal(),
             };
             let mut st = store.lock();
             match r {
                 Ok((sig, w, h)) => {
-                    let _ = st.put_sig(f.id, SIG_IMAGE, 1, Some(&sig.to_bytes()), None);
+                    let _ = st.put_sig(f.id, SIG_IMAGE, 2, Some(&sig.to_bytes()), None);
                     let _ = st.put_meta(f.id, Some(w as i64), Some(h as i64), None, None);
                 }
                 Err(e) => {
-                    let _ = st.put_sig(f.id, SIG_IMAGE, 1, None, Some(&format!("{e}")));
+                    let _ = st.put_sig(f.id, SIG_IMAGE, 2, None, Some(&format!("{e}")));
                 }
             }
             inner.done.fetch_add(1, Ordering::SeqCst);

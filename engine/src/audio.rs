@@ -34,6 +34,8 @@ struct FpSink<'a> {
     ctl: &'a Control,
     worker: usize,
     cancelled: bool,
+    energy: f64,
+    counted: u64,
 }
 
 impl<'a> AudioSink for FpSink<'a> {
@@ -62,6 +64,11 @@ impl<'a> AudioSink for FpSink<'a> {
         let room = self.max_frames.saturating_sub(self.frames);
         let take = frames.min(room) as usize;
         let slice = &data[..take * ch];
+        for x in slice.iter().step_by(7) {
+            let v = *x as f64;
+            self.energy += v * v;
+            self.counted += 1;
+        }
         self.main.consume(slice);
         for (_, fp) in self.extra.iter_mut() {
             fp.consume(slice);
@@ -101,6 +108,10 @@ pub fn fingerprint(path: &str, host: Option<&Host>, with_fast: bool, ctl: &Contr
             bail!("no audio");
         }
     }
+    let rms = if sink.counted > 0 { (sink.energy / sink.counted as f64).sqrt() } else { 0.0 };
+    if rms < 40.0 {
+        bail!("silent");
+    }
     sink.main.finish();
     let fp = sink.main.fingerprint().to_vec();
     let mut fast = Vec::new();
@@ -128,6 +139,8 @@ fn new_sink<'a>(cfg: &Configuration, with_fast: bool, ctl: &'a Control, worker: 
         ctl,
         worker,
         cancelled: false,
+        energy: 0.0,
+        counted: 0,
     }
 }
 

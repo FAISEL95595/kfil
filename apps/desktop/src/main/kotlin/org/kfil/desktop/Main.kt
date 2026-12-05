@@ -1,0 +1,384 @@
+package org.kfil.desktop
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Tray
+import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.application
+import androidx.compose.ui.window.rememberTrayState
+import androidx.compose.ui.window.rememberWindowState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.kfil.shared.Core
+import org.kfil.shared.Fmt
+import org.kfil.shared.GroupView
+import org.kfil.shared.L
+import org.kfil.shared.Settings
+import uniffi.kfil_ffi.FfiGroup
+import uniffi.kfil_ffi.FfiMember
+import javax.swing.JFileChooser
+import javax.swing.UIManager
+
+fun main() {
+    runCatching { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()) }
+    val core = Core(Platform.dataDir, null, Platform.ffmpegDir)
+    core.loadSettings(Settings(roots = Platform.defaultRoots()))
+    core.estimate()
+    core.refresh()
+    application {
+        var visible by remember { mutableStateOf(true) }
+        val status by core.status.collectAsState()
+        val tray = rememberTrayState()
+        val running = status.state == "running" || status.state == "paused"
+        Tray(
+            icon = AppIcon,
+            state = tray,
+            tooltip = L.appName + " - " + L.state(status.state),
+            onAction = { visible = true },
+            menu = {
+                Item(L.appName, onClick = { visible = true })
+                if (status.state == "running") Item(L.pause, onClick = { core.pause() })
+                if (status.state == "paused") Item(L.resume, onClick = { core.resume() })
+                Item(if (L.he) "יציאה" else "Exit", onClick = { core.cancel(); exitApplication() })
+            },
+        )
+        Window(
+            onCloseRequest = { if (running) visible = false else exitApplication() },
+            visible = visible,
+            title = L.appName,
+            icon = AppIcon,
+            state = rememberWindowState(size = DpSize(1360.dp, 860.dp)),
+        ) {
+            App(core)
+        }
+    }
+}
+
+@Composable
+fun App(core: Core) {
+    val settings by core.settings.collectAsState()
+    val dark = remember { runCatching { javax.swing.UIManager.getColor("Panel.background")?.let { (it.red + it.green + it.blue) / 3 < 100 } }.getOrNull() ?: false }
+    MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
+        CompositionLocalProvider(LocalLayoutDirection provides if (L.he) LayoutDirection.Rtl else LayoutDirection.Ltr) {
+            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                Column(Modifier.fillMaxSize()) {
+                    TopBar(core)
+                    HorizontalDivider()
+                    Row(Modifier.fillMaxSize()) {
+                        SidePanel(core, settings, Modifier.width(330.dp).fillMaxHeight())
+                        VerticalLine()
+                        var current by remember { mutableStateOf<Long?>(null) }
+                        GroupList(core, current, { current = it }, Modifier.weight(1f).fillMaxHeight())
+                        VerticalLine()
+                        GroupDetail(core, current, Modifier.weight(1.35f).fillMaxHeight())
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun VerticalLine() = Box(Modifier.width(1.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outlineVariant))
+
+@Composable
+fun TopBar(core: Core) {
+    val s by core.status.collectAsState()
+    val settings by core.settings.collectAsState()
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(L.appName, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.width(24.dp))
+        Column(Modifier.weight(1f)) {
+            val line = buildString {
+                append(L.state(s.state))
+                if (s.state == "running" || s.state == "paused") {
+                    append(" · ").append(L.phase(s.phase)).append(" (${s.phaseIndex + 1u}/${s.phases})")
+                    if (s.total > 0u) append(" · ${s.done}/${s.total}")
+                    s.etaS?.let { append(" · ${L.eta} ${Fmt.span(it)}") }
+                } else if (s.state == "done") {
+                    append(" · ${s.files} ${L.files} · ${s.groups} ${L.groups} · ${L.elapsed} ${Fmt.span(s.elapsedS)}")
+                }
+                s.error?.let { append(" · ").append(it) }
+            }
+            Text(line, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (s.state == "running" || s.state == "paused") {
+                val frac = if (s.total > 0u) s.done.toFloat() / s.total.toFloat() else 0f
+                val overall = (s.phaseIndex.toFloat() + frac) / s.phases.toFloat()
+                LinearProgressIndicator(progress = { overall }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
+                if (s.current.isNotEmpty()) Text(s.current, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Spacer(Modifier.width(16.dp))
+        when (s.state) {
+            "running" -> {
+                OutlinedButton(onClick = { core.pause() }) { Text(L.pause) }
+                Spacer(Modifier.width(8.dp))
+                OutlinedButton(onClick = { core.cancel() }) { Text(L.stop) }
+            }
+            "paused" -> {
+                Button(onClick = { core.resume() }) { Text(L.resume) }
+                Spacer(Modifier.width(8.dp))
+                OutlinedButton(onClick = { core.cancel() }) { Text(L.stop) }
+            }
+            else -> Button(onClick = { core.start() }, enabled = settings.roots.isNotEmpty()) { Text(if (s.state == "done") L.rescan else L.start) }
+        }
+        Spacer(Modifier.width(8.dp))
+        TextButton(onClick = { core.updateSettings { it.copy(language = if (L.he) "en" else "he") } }) { Text(L.language) }
+    }
+}
+
+@Composable
+fun SectionTitle(t: String) = Text(t, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
+
+@Composable
+fun SwitchRow(label: String, value: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f), fontSize = 14.sp)
+        Switch(checked = value, onCheckedChange = onChange, enabled = enabled)
+    }
+}
+
+@Composable
+fun SidePanel(core: Core, s: Settings, modifier: Modifier) {
+    val status by core.status.collectAsState()
+    val est by core.estimates.collectAsState()
+    val rec by core.recommended.collectAsState()
+    val locked = status.state == "running" || status.state == "paused"
+    Column(modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
+        SectionTitle(L.folders)
+        s.roots.forEach { r ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(r, Modifier.weight(1f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                TextButton(onClick = { core.updateSettings { it.copy(roots = it.roots - r) } }, enabled = !locked) { Text(L.remove) }
+            }
+        }
+        OutlinedButton(onClick = {
+            pickFolder()?.let { p -> core.updateSettings { it.copy(roots = (it.roots + p).distinct()) } }
+        }, enabled = !locked) { Text(L.addFolder) }
+
+        SectionTitle(L.kinds)
+        SwitchRow(L.kind("image"), s.images, !locked) { v -> core.updateSettings { it.copy(images = v) } }
+        SwitchRow(L.kind("audio"), s.audio, !locked) { v -> core.updateSettings { it.copy(audio = v) } }
+        SwitchRow(L.kind("video"), s.video, !locked) { v -> core.updateSettings { it.copy(video = v) } }
+        SwitchRow(L.kind("other"), s.other, !locked) { v -> core.updateSettings { it.copy(other = v) } }
+
+        SectionTitle(L.level)
+        val chosen = s.level.ifBlank { rec ?: "Normal" }
+        listOf("Basic", "Normal", "Full").forEach { l ->
+            val e = est.firstOrNull { it.level.name.equals(l, true) }
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(enabled = !locked) { core.updateSettings { it.copy(level = l) } }.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                RadioButton(selected = chosen == l, onClick = { core.updateSettings { it.copy(level = l) } }, enabled = !locked)
+                Column(Modifier.weight(1f)) {
+                    Text(L.levelName(l) + if (rec == l) " · ${L.recommended}" else "", fontSize = 14.sp)
+                    Text(L.levelInfo(l) + (e?.let { " · ${L.estimate} ${Fmt.span(it.seconds)}" } ?: ""), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+
+        SectionTitle(L.settings)
+        SwitchRow(L.skipSystem, s.skipSystem, !locked) { v -> core.updateSettings { it.copy(skipSystem = v) } }
+        SwitchRow(L.hidden, s.hidden, !locked) { v -> core.updateSettings { it.copy(hidden = v) } }
+        SwitchRow(L.partial, s.partial) { v -> core.updateSettings { it.copy(partial = v) }; core.refresh() }
+        SwitchRow(L.similar, s.similar) { v -> core.updateSettings { it.copy(similar = v) }; core.refresh() }
+        val cores = Runtime.getRuntime().availableProcessors()
+        val th = if (s.threads <= 0) cores else s.threads
+        Text("${L.threads}: $th / $cores", fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
+        Slider(value = th.toFloat(), onValueChange = { v ->
+            val n = v.toInt().coerceIn(1, cores)
+            core.updateSettings { it.copy(threads = n) }
+            core.setThreads(n)
+        }, valueRange = 1f..cores.toFloat(), steps = (cores - 2).coerceAtLeast(0))
+        Text(L.preferred, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(s.preferred.ifBlank { L.none }, Modifier.weight(1f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            TextButton(onClick = { pickFolder()?.let { p -> core.updateSettings { it.copy(preferred = p) }; core.refresh() } }) { Text(L.addFolder) }
+            if (s.preferred.isNotBlank()) TextButton(onClick = { core.updateSettings { it.copy(preferred = "") }; core.refresh() }) { Text(L.remove) }
+        }
+        if (!core.engine.hasVideoDecoder()) {
+            Text(L.noVideoDecoder, fontSize = 12.sp, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 12.dp))
+        }
+    }
+}
+
+fun pickFolder(): String? {
+    val ch = JFileChooser()
+    ch.fileSelectionMode = JFileChooser.DIRECTORIES_ONLY
+    return if (ch.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) ch.selectedFile?.path else null
+}
+
+@Composable
+fun GroupList(core: Core, current: Long?, onPick: (Long) -> Unit, modifier: Modifier) {
+    val groups by core.groups.collectAsState()
+    val summary by core.summary.collectAsState()
+    var kind by remember { mutableStateOf(core.kindFilter) }
+    Column(modifier.padding(12.dp)) {
+        summary?.let { sm ->
+            Text("${L.results}: ${sm.groups} ${L.groups} · ${L.reclaim} ${Fmt.bytes(sm.reclaim)}", fontWeight = FontWeight.SemiBold)
+            Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(selected = kind == null, onClick = { kind = null; core.setKind(null) }, label = { Text(L.all) })
+                listOf("image" to sm.images, "audio" to sm.audio, "video" to sm.video, "other" to sm.other).filter { it.second > 0u }.forEach { (k, n) ->
+                    FilterChip(selected = kind == k, onClick = { kind = k; core.setKind(k) }, label = { Text("${L.kind(k)} $n") })
+                }
+            }
+        } ?: Text(L.notScanned)
+        if (summary != null && groups.isEmpty()) Text(L.noResults, Modifier.padding(top = 24.dp))
+        LazyColumn(Modifier.weight(1f)) {
+            items(groups, key = { it.group.id }) { gv ->
+                GroupRow(gv, gv.group.id == current) { onPick(gv.group.id) }
+            }
+        }
+        val selBytes = groups.sumOf { gv -> gv.group.members.filter { it.id in gv.selected }.sumOf { it.size } }
+        val selCount = groups.sumOf { it.selected.size }
+        var confirm by remember { mutableStateOf(false) }
+        var result by remember { mutableStateOf<String?>(null) }
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("$selCount · ${Fmt.bytes(selBytes)}", Modifier.weight(1f))
+            TextButton(onClick = { core.selectSuggested(false) }) { Text(L.clearAll) }
+            TextButton(onClick = { core.selectSuggested(true) }) { Text(L.selectAll) }
+            Button(onClick = { confirm = true }, enabled = selCount > 0) { Text(L.deleteSelected) }
+        }
+        result?.let { Text(it, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary) }
+        if (confirm) {
+            AlertDialog(
+                onDismissRequest = { confirm = false },
+                title = { Text(L.confirmDelete) },
+                text = { Text("$selCount · ${Fmt.bytes(selBytes)}") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        confirm = false
+                        val paths = core.selectedPaths()
+                        val ok = paths.filter { Platform.trash(it.second) }.map { it.first }
+                        core.removed(ok)
+                        result = "${L.moved}: ${ok.size}" + if (ok.size < paths.size) " · ${L.failed}: ${paths.size - ok.size}" else ""
+                    }) { Text(L.yes) }
+                },
+                dismissButton = { TextButton(onClick = { confirm = false }) { Text(L.no) } },
+            )
+        }
+    }
+}
+
+@Composable
+fun GroupRow(gv: GroupView, active: Boolean, onClick: () -> Unit) {
+    val g = gv.group
+    val bg = if (active) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(bg).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(Fmt.name(g.members.first().path), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 14.sp)
+            Text("${L.rel(g.top)} · ${L.kind(g.kind)} · ${g.members.size}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        val sel = g.members.filter { it.id in gv.selected }.sumOf { it.size }
+        Text(Fmt.bytes(sel), fontSize = 13.sp)
+    }
+}
+
+@Composable
+fun GroupDetail(core: Core, current: Long?, modifier: Modifier) {
+    val groups by core.groups.collectAsState()
+    val gv = groups.firstOrNull { it.group.id == current }
+    Column(modifier.padding(12.dp)) {
+        if (gv == null) return@Column
+        val g = gv.group
+        Text(L.rel(g.top), fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+        g.links.forEach { l ->
+            val parts = mutableListOf(L.rel(l.rel))
+            if (l.len > 0) parts.add(L.matchText(Fmt.time(l.len), Fmt.time(l.aStart), Fmt.time(l.bStart)))
+            if (l.speed > 0 && kotlin.math.abs(l.speed - 1.0) > 0.004) parts.add(L.speedText(Fmt.pct(kotlin.math.abs(l.speed - 1.0))))
+            if (l.orient.toInt() != 0) parts.add(L.rotated)
+            val na = g.members.firstOrNull { it.id == l.a }?.let { Fmt.name(it.path) } ?: ""
+            val nb = g.members.firstOrNull { it.id == l.b }?.let { Fmt.name(it.path) } ?: ""
+            Text("$na ↔ $nb: " + parts.joinToString(" · "), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        Spacer(Modifier.height(8.dp))
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(g.members, key = { it.id }) { m ->
+                MemberCard(m, m.id in gv.selected, { core.toggle(g.id, m.id) })
+            }
+        }
+    }
+}
+
+@Composable
+fun MemberCard(m: FfiMember, selected: Boolean, onToggle: () -> Unit) {
+    val border = if (selected) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant
+    Row(Modifier.fillMaxWidth().border(1.dp, border, RoundedCornerShape(10.dp)).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        val thumb by produceState<ImageBitmap?>(null, m.path) { value = withContext(Dispatchers.IO) { Thumbs.load(m.path, m.kind, m.duration) } }
+        Box(Modifier.size(120.dp, 90.dp).clip(RoundedCornerShape(6.dp)).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
+            val t = thumb
+            if (t != null) Image(t, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            else Text(L.kind(m.kind), fontSize = 12.sp)
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(Fmt.name(m.path), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(Fmt.dir(m.path), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val info = listOfNotNull(Fmt.bytes(m.size), Fmt.dims(m.width, m.height), m.duration?.let { Fmt.time(it) }).joinToString(" · ")
+            Text(info, fontSize = 12.sp)
+            Row {
+                TextButton(onClick = { Platform.open(m.path) }) { Text(L.open) }
+                TextButton(onClick = { Platform.reveal(m.path) }) { Text(L.showFolder) }
+            }
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Checkbox(checked = selected, onCheckedChange = { onToggle() })
+            Text(if (selected) L.toDelete else L.keep, fontSize = 12.sp, color = if (selected) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+        }
+    }
+}
