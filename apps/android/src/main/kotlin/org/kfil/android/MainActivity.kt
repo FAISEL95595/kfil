@@ -89,6 +89,7 @@ import org.kfil.shared.Core
 import org.kfil.shared.Fmt
 import org.kfil.shared.GroupView
 import org.kfil.shared.L
+import org.kfil.shared.Links
 import uniffi.kfil_ffi.FfiMember
 
 class MainActivity : ComponentActivity() {
@@ -295,8 +296,8 @@ fun ResultsScreen(core: Core, openGroup: (Long) -> Unit) {
         val selCount = groups.sumOf { it.selected.size }
         val selBytes = groups.sumOf { gv -> gv.group.members.filter { it.id in gv.selected }.sumOf { it.size } }
         result?.let { Text(it, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary) }
-        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("$selCount · ${Fmt.bytes(selBytes)}", Modifier.weight(1f), fontSize = 13.sp)
+        Text("${L.toDelete}: $selCount · ${Fmt.bytes(selBytes)}", fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 6.dp))
+        Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
             TextButton(onClick = { core.selectSuggested(selCount == 0) }) { Text(if (selCount == 0) L.selectAll else L.clearAll) }
             Button(onClick = { confirm = true }, enabled = selCount > 0) { Text(L.deleteSelected) }
         }
@@ -348,7 +349,7 @@ fun GroupCard(gv: GroupView, onClick: () -> Unit) {
                 g.members.take(3).forEach { m -> Thumb(m, Modifier.size(84.dp, 64.dp)) }
             }
             Spacer(Modifier.height(6.dp))
-            Text(Fmt.name(g.members.first().path), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 14.sp)
+            Text(Fmt.name((g.members.firstOrNull { it.keep } ?: g.members.first()).path), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 14.sp)
             val sel = g.members.filter { it.id in gv.selected }.sumOf { it.size }
             Text("${L.rel(g.top)} · ${g.members.size} · ${Fmt.bytes(sel)}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -379,27 +380,20 @@ fun GroupScreen(core: Core, id: Long) {
         }.onSuccess { player = it; playing = m.id }
     }
     LazyColumn(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item {
-            Text(L.rel(g.top), fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
-            g.links.forEach { l ->
-                val parts = mutableListOf(L.rel(l.rel))
-                if (l.len > 0) parts.add(L.matchText(Fmt.time(l.len), Fmt.time(l.aStart), Fmt.time(l.bStart)))
-                if (l.speed > 0 && kotlin.math.abs(l.speed - 1.0) > 0.004) parts.add(L.speedText(Fmt.pct(kotlin.math.abs(l.speed - 1.0))))
-                if (l.orient.toInt() != 0) parts.add(L.rotated)
-                Text(parts.joinToString(" · "), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        items(g.members, key = { it.id }) { m ->
+        item { Text(L.rel(g.top) + " · " + g.members.size, fontWeight = FontWeight.SemiBold, fontSize = 17.sp) }
+        items(Links.ordered(g), key = { it.id }) { m ->
             val selected = m.id in gv.selected
-            val start = g.links.firstOrNull { it.a == m.id }?.aStart ?: g.links.firstOrNull { it.b == m.id }?.bStart ?: 0.0
+            val link = Links.forMember(g, m)
+            val start = Links.startOf(link, m)
             Column(Modifier.fillMaxWidth().border(1.dp, if (selected) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp)).padding(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Thumb(m, Modifier.size(110.dp, 82.dp))
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(Fmt.name(m.path), fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 14.sp)
-                        Text(Fmt.dir(m.path), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(Fmt.name(m.path), fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 14.sp, style = androidx.compose.ui.text.TextStyle(textDirection = androidx.compose.ui.text.style.TextDirection.Content))
+                        Text(Fmt.dir(m.path), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant, style = androidx.compose.ui.text.TextStyle(textDirection = androidx.compose.ui.text.style.TextDirection.Content))
                         Text(listOfNotNull(Fmt.bytes(m.size), Fmt.dims(m.width, m.height), m.duration?.let { Fmt.time(it) }).joinToString(" · "), fontSize = 12.sp)
+                        if (!m.keep && link != null) Text(Links.describe(link, m), fontSize = 12.sp, color = MaterialTheme.colorScheme.tertiary, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Checkbox(checked = selected, onCheckedChange = { core.toggle(g.id, m.id) })

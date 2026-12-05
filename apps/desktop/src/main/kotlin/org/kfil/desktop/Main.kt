@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Tray
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
+import androidx.compose.ui.window.isTraySupported
 import androidx.compose.ui.window.rememberTrayState
 import androidx.compose.ui.window.rememberWindowState
 import kotlinx.coroutines.Dispatchers
@@ -70,6 +71,7 @@ import org.kfil.shared.Core
 import org.kfil.shared.Fmt
 import org.kfil.shared.GroupView
 import org.kfil.shared.L
+import org.kfil.shared.Links
 import org.kfil.shared.Settings
 import uniffi.kfil_ffi.FfiGroup
 import uniffi.kfil_ffi.FfiMember
@@ -87,7 +89,7 @@ fun main() {
         val status by core.status.collectAsState()
         val tray = rememberTrayState()
         val running = status.state == "running" || status.state == "paused"
-        Tray(
+        if (isTraySupported) Tray(
             icon = AppIcon,
             state = tray,
             tooltip = L.appName + " - " + L.state(status.state),
@@ -100,7 +102,7 @@ fun main() {
             },
         )
         Window(
-            onCloseRequest = { if (running) visible = false else exitApplication() },
+            onCloseRequest = { if (running && isTraySupported) visible = false else { core.cancel(); exitApplication() } },
             visible = visible,
             title = L.appName,
             icon = AppIcon,
@@ -125,6 +127,10 @@ fun App(core: Core) {
                         SidePanel(core, settings, Modifier.width(330.dp).fillMaxHeight())
                         VerticalLine()
                         var current by remember { mutableStateOf<Long?>(null) }
+                        val groups by core.groups.collectAsState()
+                        LaunchedEffect(groups) {
+                            if (groups.isNotEmpty() && groups.none { it.group.id == current }) current = groups.first().group.id
+                        }
                         GroupList(core, current, { current = it }, Modifier.weight(1f).fillMaxHeight())
                         VerticalLine()
                         GroupDetail(core, current, Modifier.weight(1.35f).fillMaxHeight())
@@ -205,7 +211,7 @@ fun SidePanel(core: Core, s: Settings, modifier: Modifier) {
         SectionTitle(L.folders)
         s.roots.forEach { r ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(r, Modifier.weight(1f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(r, Modifier.weight(1f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, style = androidx.compose.ui.text.TextStyle(textDirection = androidx.compose.ui.text.style.TextDirection.Content))
                 TextButton(onClick = { core.updateSettings { it.copy(roots = it.roots - r) } }, enabled = !locked) { Text(L.remove) }
             }
         }
@@ -288,8 +294,8 @@ fun GroupList(core: Core, current: Long?, onPick: (Long) -> Unit, modifier: Modi
         val selCount = groups.sumOf { it.selected.size }
         var confirm by remember { mutableStateOf(false) }
         var result by remember { mutableStateOf<String?>(null) }
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("$selCount · ${Fmt.bytes(selBytes)}", Modifier.weight(1f))
+        Text("${L.toDelete}: $selCount · ${Fmt.bytes(selBytes)}", Modifier.padding(top = 8.dp), fontWeight = FontWeight.Medium)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
             TextButton(onClick = { core.selectSuggested(false) }) { Text(L.clearAll) }
             TextButton(onClick = { core.selectSuggested(true) }) { Text(L.selectAll) }
             Button(onClick = { confirm = true }, enabled = selCount > 0) { Text(L.deleteSelected) }
@@ -321,7 +327,7 @@ fun GroupRow(gv: GroupView, active: Boolean, onClick: () -> Unit) {
     val bg = if (active) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(bg).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(Fmt.name(g.members.first().path), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 14.sp)
+            Text(Fmt.name((g.members.firstOrNull { it.keep } ?: g.members.first()).path), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 14.sp)
             Text("${L.rel(g.top)} · ${L.kind(g.kind)} · ${g.members.size}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         val sel = g.members.filter { it.id in gv.selected }.sumOf { it.size }
@@ -336,27 +342,18 @@ fun GroupDetail(core: Core, current: Long?, modifier: Modifier) {
     Column(modifier.padding(12.dp)) {
         if (gv == null) return@Column
         val g = gv.group
-        Text(L.rel(g.top), fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-        g.links.forEach { l ->
-            val parts = mutableListOf(L.rel(l.rel))
-            if (l.len > 0) parts.add(L.matchText(Fmt.time(l.len), Fmt.time(l.aStart), Fmt.time(l.bStart)))
-            if (l.speed > 0 && kotlin.math.abs(l.speed - 1.0) > 0.004) parts.add(L.speedText(Fmt.pct(kotlin.math.abs(l.speed - 1.0))))
-            if (l.orient.toInt() != 0) parts.add(L.rotated)
-            val na = g.members.firstOrNull { it.id == l.a }?.let { Fmt.name(it.path) } ?: ""
-            val nb = g.members.firstOrNull { it.id == l.b }?.let { Fmt.name(it.path) } ?: ""
-            Text("$na ↔ $nb: " + parts.joinToString(" · "), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        }
+        Text(L.rel(g.top) + " · " + g.members.size, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
         Spacer(Modifier.height(8.dp))
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(g.members, key = { it.id }) { m ->
-                MemberCard(m, m.id in gv.selected, { core.toggle(g.id, m.id) })
+            items(Links.ordered(g), key = { it.id }) { m ->
+                MemberCard(m, m.id in gv.selected, if (m.keep) null else Links.forMember(g, m)?.let { Links.describe(it, m) }, { core.toggle(g.id, m.id) })
             }
         }
     }
 }
 
 @Composable
-fun MemberCard(m: FfiMember, selected: Boolean, onToggle: () -> Unit) {
+fun MemberCard(m: FfiMember, selected: Boolean, relation: String?, onToggle: () -> Unit) {
     val border = if (selected) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant
     Row(Modifier.fillMaxWidth().border(1.dp, border, RoundedCornerShape(10.dp)).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
         val thumb by produceState<ImageBitmap?>(null, m.path) { value = withContext(Dispatchers.IO) { Thumbs.load(m.path, m.kind, m.duration) } }
@@ -368,9 +365,10 @@ fun MemberCard(m: FfiMember, selected: Boolean, onToggle: () -> Unit) {
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(Fmt.name(m.path), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(Fmt.dir(m.path), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(Fmt.dir(m.path), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant, style = androidx.compose.ui.text.TextStyle(textDirection = androidx.compose.ui.text.style.TextDirection.Content))
             val info = listOfNotNull(Fmt.bytes(m.size), Fmt.dims(m.width, m.height), m.duration?.let { Fmt.time(it) }).joinToString(" · ")
             Text(info, fontSize = 12.sp)
+            if (relation != null) Text(relation, fontSize = 12.sp, color = MaterialTheme.colorScheme.tertiary, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Row {
                 TextButton(onClick = { Platform.open(m.path) }) { Text(L.open) }
                 TextButton(onClick = { Platform.reveal(m.path) }) { Text(L.showFolder) }

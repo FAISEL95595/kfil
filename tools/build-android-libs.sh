@@ -18,13 +18,20 @@ for T in $TARGETS; do
     x86_64-linux-android) ABI=x86_64; TRIPLE=x86_64-linux-android$API ;;
   esac
   if command -v clang >/dev/null && [ "$(uname -m)" != "x86_64" -o ! -x "$PRE/bin/clang" ]; then
-    CL="clang --target=$TRIPLE --sysroot=$SYSROOT -resource-dir=$RES -fuse-ld=lld"
     AR=llvm-ar; command -v llvm-ar >/dev/null || AR=$(ls /usr/bin/llvm-ar-* | sort -V | tail -1)
-  else
-    CL="$PRE/bin/clang --target=$TRIPLE"
-    AR="$PRE/bin/llvm-ar"
+    cat > "$WRAP/$T-cc" <<WEOF
+#!/bin/bash
+for a in "\$@"; do
+  if [ "\$a" = "-c" ] || [ "\$a" = "-E" ] || [ "\$a" = "-S" ]; then
+    exec clang --target=$TRIPLE --sysroot=$SYSROOT "\$@"
   fi
-  printf '#!/bin/sh\nexec %s "$@"\n' "$CL" > "$WRAP/$T-cc"
+done
+exec clang --target=$TRIPLE --sysroot=$SYSROOT -resource-dir=$RES -fuse-ld=lld "\$@"
+WEOF
+  else
+    AR="$PRE/bin/llvm-ar"
+    printf '#!/bin/sh\nexec %s "$@"\n' "$PRE/bin/clang --target=$TRIPLE" > "$WRAP/$T-cc"
+  fi
   chmod +x "$WRAP/$T-cc"
   U=$(echo "$T" | tr 'a-z-' 'A-Z_')
   L=$(echo "$T" | tr '-' '_')

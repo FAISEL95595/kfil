@@ -89,7 +89,11 @@ class Core(val dataDir: File, decoder: FfiDecoder?, ffmpegDir: String?) {
     fun cancel() { engine.cancel(); _status.value = engine.status() }
     fun setThreads(n: Int) = engine.setThreads(n.toUInt())
 
-    fun running(): Boolean = _status.value.state == "running" || _status.value.state == "paused"
+    fun running(): Boolean {
+        val st = engine.status()
+        _status.value = st
+        return st.state == "running" || st.state == "paused"
+    }
 
     fun watch() {
         if (poller?.isActive == true) return
@@ -156,6 +160,14 @@ class Core(val dataDir: File, decoder: FfiDecoder?, ffmpegDir: String?) {
                 selected = gv.selected - set,
             )
         }.filter { it.group.links.isNotEmpty() }
+        scope.launch {
+            runCatching { engine.refreshGroups(options()) }.onSuccess { sm ->
+                _summary.value = sm
+                val keep = _groups.value.associate { it.group.id to it.selected }
+                loadPage()
+                _groups.value = _groups.value.map { gv -> keep[gv.group.id]?.let { sel -> gv.copy(selected = sel.filter { id -> gv.group.members.any { it.id == id } }.toSet()) } ?: gv }
+            }
+        }
     }
 
     fun estimate() {

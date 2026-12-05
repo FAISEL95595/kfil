@@ -46,7 +46,11 @@ class ScanService : Service() {
             ACTION_RESUME -> { autoPaused = false; core.resume() }
             ACTION_STOP -> { core.cancel(); finish(); return START_NOT_STICKY }
             else -> {
-                if (!core.running()) runCatching { core.start() }.onFailure { finish(); return START_NOT_STICKY }
+                if (!core.running()) runCatching { core.start() }.onFailure {
+                    android.util.Log.e("kfil", "start failed", it)
+                    finish()
+                    return START_NOT_STICKY
+                }
             }
         }
         goForeground()
@@ -124,8 +128,11 @@ class ScanService : Service() {
         val s = core.settings.value
         val bi = batteryIntent ?: registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         val status = bi?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
-        val charging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
-        val level = bi?.let { it.getIntExtra(BatteryManager.EXTRA_LEVEL, 100) * 100 / it.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1) } ?: 100
+        val present = bi?.getBooleanExtra(BatteryManager.EXTRA_PRESENT, true) ?: false
+        val plugged = (bi?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
+        val charging = !present || plugged || status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
+        val raw = bi?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val level = if (!present || raw < 0) 100 else raw * 100 / (bi?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100).coerceAtLeast(1)
         val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
         val therm = if (Build.VERSION.SDK_INT >= 29) pm.currentThermalStatus else 0
         val mustPause = (s.onlyCharging && !charging) || (!charging && level < 15) || therm >= 3

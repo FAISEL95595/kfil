@@ -85,3 +85,30 @@ fn image_hash_survives_rotation() {
     let best = (0..8).map(|o| (a.ph[o] ^ b.ph[0]).count_ones()).min().unwrap();
     assert!(best <= 6, "best {best}");
 }
+
+#[test]
+fn group_ids_unique_with_shared_partials() {
+    use kfil_engine::group::{build, GroupOptions};
+    use kfil_engine::model::{Kind, MatchDetail, Rel};
+    use kfil_engine::store::Store;
+    let dir = std::env::temp_dir().join(format!("kfil-test-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let db = dir.join("g.db");
+    let _ = std::fs::remove_file(&db);
+    let mut st = Store::open(db.to_str().unwrap()).unwrap();
+    for i in 0..4 {
+        st.upsert_file(&format!("/x/{i}.mp3"), &format!("{i}.mp3"), 100, 1, Kind::Audio, 1).unwrap();
+    }
+    let d = MatchDetail { len: 30.0, speed: 1.0, ..Default::default() };
+    st.put_match(1, 2, Rel::ContainedAudio, 0.9, &d).unwrap();
+    st.put_match(1, 3, Rel::ContainedAudio, 0.9, &d).unwrap();
+    st.put_match(1, 4, Rel::PartialAudio, 0.5, &d).unwrap();
+    st.commit().unwrap();
+    let g = build(&st, &GroupOptions { include_partial: true, ..Default::default() }).unwrap();
+    let mut ids: Vec<i64> = g.iter().map(|x| x.id).collect();
+    let n = ids.len();
+    ids.sort();
+    ids.dedup();
+    assert_eq!(n, 3);
+    assert_eq!(ids.len(), 3);
+}

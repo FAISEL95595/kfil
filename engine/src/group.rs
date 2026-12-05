@@ -155,7 +155,7 @@ pub fn build(store: &Store, opt: &GroupOptions) -> Result<Vec<Group>> {
         (root, ids, l)
     }).collect();
     for (ids, l) in pairs {
-        units.push((ids[0], ids, l));
+        units.push(((ids[0] << 32) | ids[1], ids, l));
     }
     let mut out = Vec::new();
     for (root, mut members_ids, gl) in units {
@@ -226,5 +226,7 @@ pub fn build(store: &Store, opt: &GroupOptions) -> Result<Vec<Group>> {
         out.push(Group { id: root, kind: main_kind, top, members, links: gl, reclaim });
     }
     out.sort_by(|a, b| b.reclaim.cmp(&a.reclaim).then(a.id.cmp(&b.id)));
+    let mut seen = std::collections::HashSet::new();
+    out.retain(|g| seen.insert(g.id));
     Ok(out)
 }

@@ -46,15 +46,22 @@ object Files {
         }
     }
 
-    fun mediaUri(ctx: Context, path: String): Uri? {
+    fun mediaUri(ctx: Context, path: String): Uri? = runCatching {
         val col = MediaStore.Files.getContentUri("external")
-        ctx.contentResolver.query(col, arrayOf(MediaStore.Files.FileColumns._ID), MediaStore.Files.FileColumns.DATA + "=?", arrayOf(path), null)?.use { c ->
-            if (c.moveToFirst()) return ContentUris.withAppendedId(col, c.getLong(0))
+        ctx.contentResolver.query(col, arrayOf(MediaStore.Files.FileColumns._ID, MediaStore.Files.FileColumns.MEDIA_TYPE), MediaStore.Files.FileColumns.DATA + "=?", arrayOf(path), null)?.use { c ->
+            if (!c.moveToFirst()) return@use null
+            val id = c.getLong(0)
+            val base = when (c.getInt(1)) {
+                MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                MediaStore.Files.FileColumns.MEDIA_TYPE_AUDIO -> MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+                MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                else -> null
+            }
+            base?.let { ContentUris.withAppendedId(it, id) }
         }
-        return null
-    }
+    }.getOrNull()
 
-    fun trashRequest(ctx: Context, uris: List<Uri>) = if (Build.VERSION.SDK_INT >= 30) MediaStore.createTrashRequest(ctx.contentResolver, uris, true) else null
+    fun trashRequest(ctx: Context, uris: List<Uri>) = if (Build.VERSION.SDK_INT >= 30) runCatching { MediaStore.createTrashRequest(ctx.contentResolver, uris, true) }.getOrNull() else null
 
     fun quarantine(path: String): Boolean {
         val f = File(path)

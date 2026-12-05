@@ -5,7 +5,11 @@ plugins {
 
 android {
     namespace = "org.kfil.android"
-    compileSdk = 36
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
 
     defaultConfig {
         applicationId = "org.kfil.android"
@@ -46,7 +50,7 @@ android {
         compose = true
     }
 
-    sourceSets["main"].java.srcDirs("src/main/kotlin", "../shared/kotlin", "../shared/gen")
+    sourceSets["main"].kotlin.srcDirs("src/main/kotlin", "../shared/kotlin", "../shared/gen")
 
     packaging {
         jniLibs.useLegacyPackaging = true
