@@ -1,0 +1,28 @@
+[package]
+name = "kfil-engine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+anyhow = "1"
+blake3 = "1"
+xxhash-rust = { version = "0.8", features = ["xxh3"] }
+rusqlite = { version = "0.37", features = ["bundled"] }
+walkdir = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp", "bmp", "tiff", "pnm"] }
+symphonia = { version = "0.5", default-features = false, features = ["mp3", "aac", "isomp4", "flac", "vorbis", "ogg", "wav", "pcm", "alac", "adpcm", "mkv"] }
+rusty-chromaprint = "0.3"
+realfft = "3"
+rustfft = "6"
+parking_lot = "0.12"
+num_cpus = "1"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_System_Threading"] }

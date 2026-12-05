@@ -1,2 +1,6 @@
 __pycache__/
 *.npy
+/target
+*.db
+*.db-wal
+*.db-shm

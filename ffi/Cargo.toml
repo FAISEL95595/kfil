@@ -1,0 +1,12 @@
+[package]
+name = "kfil-ffi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+name = "kfil_ffi"
+
+[dependencies]
+kfil-engine = { path = "../engine" }
