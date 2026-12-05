@@ -320,6 +320,15 @@ impl Store {
         Ok(rows.collect::<Result<Vec<_>, _>>()?)
     }
 
+    pub fn sigs_with_mtime(&self, sig: i64) -> Result<Vec<(i64, i64, Vec<u8>)>> {
+        let mut st = self.conn.prepare(
+            "SELECT s.file_id, f.mtime, s.data FROM sig s JOIN files f ON f.id=s.file_id
+             WHERE s.kind=? AND s.data IS NOT NULL AND f.gone=0 ORDER BY f.mtime",
+        )?;
+        let rows = st.query_map([sig], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+        Ok(rows.collect::<Result<Vec<_>, _>>()?)
+    }
+
     pub fn sig_of(&self, id: i64, sig: i64) -> Result<Option<Vec<u8>>> {
         Ok(self
             .conn

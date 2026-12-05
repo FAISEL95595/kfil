@@ -37,6 +37,30 @@ jobs:
           Expand-Archive ff.zip -DestinationPath ff
           New-Item -ItemType Directory -Force -Path apps/desktop/resources/windows | Out-Null
           Copy-Item ff/*/bin/ffmpeg.exe, ff/*/bin/ffprobe.exe apps/desktop/resources/windows/
+      - name: Engine tests and smoke scan on Windows
+        shell: bash
+        run: |
+          cargo test --release -p kfil-engine
+          cargo build --release -p kfil-cli
+          FF="$PWD/apps/desktop/resources/windows"
+          T="$PWD/smoke"
+          mkdir -p "$T/music" "$T/video" "$T/pics" "$T/Program Files/App" "$T/tools"
+          "$FF/ffmpeg.exe" -v error -f lavfi -i "sine=frequency=330:duration=90,aeval=val(0)*(0.5+0.5*sin(2*PI*0.5*t))" -f lavfi -i "anoisesrc=d=90:c=pink:a=0.2" -filter_complex amix=inputs=2 -c:a libmp3lame -b:a 192k "$T/music/song.mp3"
+          "$FF/ffmpeg.exe" -v error -i "$T/music/song.mp3" -c:a aac -b:a 96k "$T/music/song_copy.m4a"
+          "$FF/ffmpeg.exe" -v error -f lavfi -i "testsrc2=d=40:s=640x360:r=25" -f lavfi -i "sine=frequency=500:duration=40" -c:v libx264 -c:a aac -shortest "$T/video/clip.mp4"
+          "$FF/ffmpeg.exe" -v error -i "$T/video/clip.mp4" -vf scale=320:-2 -c:v libx264 -crf 30 -c:a aac "$T/video/clip_small.mp4"
+          "$FF/ffmpeg.exe" -v error -f lavfi -i "testsrc2=s=1280x720" -frames:v 1 "$T/pics/photo.png"
+          "$FF/ffmpeg.exe" -v error -i "$T/pics/photo.png" -vf scale=640:-2 "$T/pics/photo_small.jpg"
+          cp "$T/music/song.mp3" "$T/tools/song_exact_copy.mp3"
+          cp "$T/music/song.mp3" "$T/Program Files/App/song.mp3"
+          touch "$T/Program Files/App/app.exe" "$T/Program Files/App/a.dll" "$T/Program Files/App/b.dll"
+          KFIL_FFMPEG_DIR="$FF" ./target/release/kfil.exe scan --db smoke.db --quiet "$T"
+          ./target/release/kfil.exe groups --db smoke.db | tee groups.txt
+          grep -q "identical" groups.txt
+          grep -q "same_audio" groups.txt
+          grep -q "same_video" groups.txt
+          grep -q "same_image" groups.txt
+          if grep -q "Program Files" groups.txt; then echo "program folder was not skipped"; exit 1; fi
       - name: Package MSI
         working-directory: apps
         shell: bash

@@ -20,9 +20,14 @@ realfft = "3"
 rustfft = "6"
 parking_lot = "0.12"
 num_cpus = "1"
+tract-onnx = { version = "0.23", optional = true }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_System_Threading"] }
+
+[features]
+default = ["vision"]
+vision = ["dep:tract-onnx"]

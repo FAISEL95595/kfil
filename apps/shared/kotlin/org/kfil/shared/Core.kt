@@ -26,6 +26,8 @@ import java.io.File
 
 data class GroupView(val group: FfiGroup, val selected: Set<Long>)
 
+const val MODEL_URL = "https://github.com/FAISEL95595/kfil/releases/download/models-v1/mobilenetv2-12.onnx"
+
 class Core(val dataDir: File, decoder: FfiDecoder?, ffmpegDir: String?) {
     val engine: KfilEngine = KfilEngine(File(dataDir, "kfil.db").path, decoder, ffmpegDir)
     private val settingsFile = File(dataDir, "settings.properties")
@@ -77,10 +79,45 @@ class Core(val dataDir: File, decoder: FfiDecoder?, ffmpegDir: String?) {
         else -> FfiLevel.NORMAL
     }
 
+    val modelFile = File(dataDir, "models/mobilenetv2-12.onnx")
+    private val _model = MutableStateFlow(if (modelFile.exists()) 1f else -1f)
+    val model: StateFlow<Float> = _model
+
+    fun downloadModel() {
+        if (_model.value in 0f..0.999f) return
+        _model.value = 0f
+        scope.launch(Dispatchers.IO) {
+            val ok = runCatching {
+                modelFile.parentFile?.mkdirs()
+                val tmp = File(modelFile.path + ".part")
+                val c = java.net.URL(MODEL_URL).openConnection() as java.net.HttpURLConnection
+                c.instanceFollowRedirects = true
+                c.connectTimeout = 20000
+                c.readTimeout = 30000
+                val total = c.contentLengthLong.takeIf { it > 0 } ?: 13964571L
+                c.inputStream.use { inp ->
+                    tmp.outputStream().use { out ->
+                        val buf = ByteArray(1 shl 16)
+                        var got = 0L
+                        while (true) {
+                            val n = inp.read(buf)
+                            if (n < 0) break
+                            out.write(buf, 0, n)
+                            got += n
+                            _model.value = (got.toFloat() / total).coerceAtMost(0.99f)
+                        }
+                    }
+                }
+                tmp.renameTo(modelFile)
+            }.getOrDefault(false)
+            _model.value = if (ok && modelFile.exists()) 1f else -1f
+        }
+    }
+
     fun start() {
         val s = _settings.value
         val rules = FfiRules(s.roots, emptyList(), s.skipSystem, !s.hidden, s.skipSystem, 1uL, s.images, s.audio, s.video, s.other)
-        engine.start(rules, levelOf(s), s.threads.toUInt(), options(s))
+        engine.start(rules, levelOf(s), s.threads.toUInt(), options(s), modelFile.path.takeIf { modelFile.exists() })
         watch()
     }
 
@@ -102,7 +139,10 @@ class Core(val dataDir: File, decoder: FfiDecoder?, ffmpegDir: String?) {
                 val st = engine.status()
                 _status.value = st
                 if (st.state != "running" && st.state != "paused") {
-                    if (st.state == "done") refresh()
+                    if (st.state == "done") {
+                        refresh()
+                        estimate()
+                    }
                     break
                 }
                 delay(500)

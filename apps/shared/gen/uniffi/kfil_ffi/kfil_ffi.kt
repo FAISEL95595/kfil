@@ -891,7 +891,7 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_kfil_ffi_fn_method_kfilengine_set_threads(`ptr`: Long,`n`: Int,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_kfil_ffi_fn_method_kfilengine_start(`ptr`: Long,`rules`: RustBuffer.ByValue,`level`: RustBuffer.ByValue,`threads`: Int,`options`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    external fun uniffi_kfil_ffi_fn_method_kfilengine_start(`ptr`: Long,`rules`: RustBuffer.ByValue,`level`: RustBuffer.ByValue,`threads`: Int,`options`: RustBuffer.ByValue,`modelPath`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_kfil_ffi_fn_method_kfilengine_status(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1074,7 +1074,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_kfil_ffi_checksum_method_kfilengine_set_threads() and 0xFFFF) != 762) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_kfil_ffi_checksum_method_kfilengine_start() and 0xFFFF) != 63270) {
+    if ((lib.uniffi_kfil_ffi_checksum_method_kfilengine_start() and 0xFFFF) != 2958) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_kfil_ffi_checksum_method_kfilengine_status() and 0xFFFF) != 4056) {
@@ -2074,7 +2074,7 @@ public interface KfilEngineInterface {
     
     fun `setThreads`(`n`: kotlin.UInt)
     
-    fun `start`(`rules`: FfiRules, `level`: FfiLevel, `threads`: kotlin.UInt, `options`: FfiGroupOptions)
+    fun `start`(`rules`: FfiRules, `level`: FfiLevel, `threads`: kotlin.UInt, `options`: FfiGroupOptions, `modelPath`: kotlin.String?)
     
     fun `status`(): FfiStatus
     
@@ -2323,7 +2323,7 @@ open class KfilEngine: Disposable, AutoCloseable, KfilEngineInterface
     
 
     
-    @Throws(KfilException::class)override fun `start`(`rules`: FfiRules, `level`: FfiLevel, `threads`: kotlin.UInt, `options`: FfiGroupOptions)
+    @Throws(KfilException::class)override fun `start`(`rules`: FfiRules, `level`: FfiLevel, `threads`: kotlin.UInt, `options`: FfiGroupOptions, `modelPath`: kotlin.String?)
         = 
     callWithHandle {
     uniffiRustCallWithError(KfilException) { _status ->
@@ -2333,7 +2333,8 @@ open class KfilEngine: Disposable, AutoCloseable, KfilEngineInterface
         FfiConverterTypeFfiRules.lower(`rules`),
         FfiConverterTypeFfiLevel.lower(`level`),
         FfiConverterUInt.lower(`threads`),
-        FfiConverterTypeFfiGroupOptions.lower(`options`),_status)
+        FfiConverterTypeFfiGroupOptions.lower(`options`),
+        FfiConverterOptionalString.lower(`modelPath`),_status)
 }
     }
     

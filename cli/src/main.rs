@@ -32,6 +32,7 @@ fn main() -> Result<()> {
     let mut gopt = GroupOptions::default();
     let mut json = false;
     let mut quiet = false;
+    let mut model: Option<String> = None;
     let mut i = 1;
     while i < args.len() {
         let a = args[i].as_str();
@@ -64,6 +65,7 @@ fn main() -> Result<()> {
             "--prefer" => gopt.preferred.push(val()?),
             "--json" => json = true,
             "--quiet" => quiet = true,
+            "--model" => model = Some(val()?),
             x if x.starts_with("--") => usage(),
             x => rules.roots.push(std::fs::canonicalize(x).map(|p| p.to_string_lossy().to_string()).unwrap_or_else(|_| x.to_string())),
         }
@@ -75,7 +77,7 @@ fn main() -> Result<()> {
                 usage();
             }
             let eng = Engine::new(&db, host())?;
-            eng.start(RunConfig { rules, level, threads, group: gopt })?;
+            eng.start(RunConfig { rules, level, threads, group: gopt, model_path: model.clone() })?;
             loop {
                 std::thread::sleep(Duration::from_millis(1000));
                 let s = eng.status();

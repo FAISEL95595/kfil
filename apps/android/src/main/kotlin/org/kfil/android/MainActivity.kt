@@ -252,7 +252,18 @@ fun ScanScreen(core: Core, openResults: () -> Unit) {
                     RadioButton(selected = chosen == l, onClick = { core.updateSettings { it.copy(level = l) } }, enabled = !locked)
                     Column(Modifier.weight(1f)) {
                         Text(L.levelName(l) + if (rec == l) " · ${L.recommended}" else "", fontSize = 15.sp)
-                        Text(L.levelInfo(l) + (e?.let { " · ${L.estimate} ${Fmt.span(it.seconds)}" } ?: ""), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(L.levelInfo(l) + (e?.takeIf { it.seconds >= 1.0 }?.let { " · ${L.estimate} ${Fmt.span(it.seconds)}" } ?: ""), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            if (chosen == "Full") {
+                val m by core.model.collectAsState()
+                Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(L.model, Modifier.weight(1f), fontSize = 13.sp)
+                    when {
+                        m >= 1f -> Text(L.installed, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
+                        m >= 0f -> LinearProgressIndicator(progress = { m }, modifier = Modifier.width(90.dp))
+                        else -> TextButton(onClick = { core.downloadModel() }) { Text(L.download) }
                     }
                 }
             }

@@ -328,7 +328,7 @@ impl KfilEngine {
         self.eng.has_host()
     }
 
-    pub fn start(&self, rules: FfiRules, level: FfiLevel, threads: u32, options: FfiGroupOptions) -> Result<(), KfilError> {
+    pub fn start(&self, rules: FfiRules, level: FfiLevel, threads: u32, options: FfiGroupOptions, model_path: Option<String>) -> Result<(), KfilError> {
         let r = ScanRules {
             roots: rules.roots,
             excludes: rules.excludes,
@@ -341,7 +341,7 @@ impl KfilEngine {
             video: rules.video,
             other: rules.other,
         };
-        self.eng.start(RunConfig { rules: r, level: level.into(), threads, group: opts(&options) })?;
+        self.eng.start(RunConfig { rules: r, level: level.into(), threads, group: opts(&options), model_path })?;
         Ok(())
     }
 

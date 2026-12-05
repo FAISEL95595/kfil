@@ -19,6 +19,10 @@ pub struct Decoded {
 }
 
 pub fn decode_small(path: &str) -> Result<Decoded> {
+    decode_max(path, 128)
+}
+
+pub fn decode_max(path: &str, side: u32) -> Result<Decoded> {
     let mut r = ImageReader::open(path)?.with_guessed_format()?;
     let mut lim = image::Limits::default();
     lim.max_alloc = Some(768 << 20);
@@ -28,7 +32,7 @@ pub fn decode_small(path: &str) -> Result<Decoded> {
     if w < 8 || h < 8 {
         return Err(anyhow!("too small"));
     }
-    let small = if w > 256 || h > 256 { img.thumbnail(128, 128) } else { img };
+    let small = if w > side * 2 || h > side * 2 { img.thumbnail(side, side) } else { img };
     Ok(Decoded { gray: small.to_luma8(), width: w, height: h })
 }
 

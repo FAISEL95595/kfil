@@ -1,6 +1,7 @@
 pub mod align;
 pub mod audio;
 pub mod decode;
+pub mod embed;
 pub mod engine;
 pub mod group;
 pub mod hashing;

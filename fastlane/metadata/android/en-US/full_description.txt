@@ -1,0 +1,11 @@
+Kfil finds duplicate files, and also photos, songs and videos that are the same content after changes:
+
+* Photos: resized, re-compressed, converted, rotated, flipped, slightly cropped, brightened, grayscale
+* Songs: re-encoded, different intro or outro, an ad at the start, trimmed, a small speed change, a song inside a longer file, a music video vs. its audio
+* Videos: lower resolution, black bars, a channel logo, trimmed, inside a compilation
+
+Nothing is deleted automatically. Deleted files go to the system trash (Android 11+) or to a quarantine folder that you can restore.
+
+Scanning runs in the background with a notification, can be paused and resumed, survives restarts, and slows down or pauses when the phone is hot, on low battery or (optionally) not charging. Three scan levels; every phone can choose the full level, it just takes longer.
+
+Works offline. The optional similar-photos model (14 MB) is downloaded only when you tap Download.

@@ -358,3 +358,45 @@ pub fn detect_jingles(store: &Mutex<Store>, partial: Rel) -> Result<usize> {
 fn is_family(d: &MatchDetail, partial: Rel) -> bool {
     (d.orient == 1) == (partial == Rel::PartialVideo)
 }
+
+pub const SIMILAR_COS: f32 = 0.90;
+pub const SIMILAR_WINDOW_S: i64 = 15 * 60;
+
+pub fn match_similar(store: &Mutex<Store>, ctl: &Control, prog: &Progress) -> Result<usize> {
+    let rows = store.lock().sigs_with_mtime(crate::store::SIG_EMBED)?;
+    let v: Vec<(i64, i64, Vec<i8>)> = rows.into_iter().map(|(id, m, b)| (id, m, b.into_iter().map(|x| x as i8).collect())).collect();
+    let strong: std::collections::HashSet<(i64, i64)> = store
+        .lock()
+        .matches_of(&[Rel::Identical, Rel::SameImage, Rel::CroppedImage])?
+        .into_iter()
+        .map(|(a, b, _, _, _)| (a.min(b), a.max(b)))
+        .collect();
+    prog.total.store(v.len(), Ordering::SeqCst);
+    prog.done.store(0, Ordering::SeqCst);
+    let mut found = Vec::new();
+    for i in 0..v.len() {
+        if i % 1024 == 0 {
+            if ctl.cancelled() {
+                return Ok(0);
+            }
+            prog.done.store(i, Ordering::SeqCst);
+        }
+        let (ia, ma, ea) = &v[i];
+        for (ib, mb, eb) in v[i + 1..].iter() {
+            if mb - ma > SIMILAR_WINDOW_S {
+                break;
+            }
+            let c = crate::embed::cosine(ea, eb);
+            if c >= SIMILAR_COS && !strong.contains(&((*ia).min(*ib), (*ia).max(*ib))) {
+                found.push((*ia, *ib, c));
+            }
+        }
+    }
+    let mut st = store.lock();
+    st.delete_rels(&[Rel::SimilarImage])?;
+    for (a, b, c) in &found {
+        st.put_match(*a, *b, Rel::SimilarImage, *c as f64, &MatchDetail { speed: 1.0, ..Default::default() })?;
+    }
+    st.commit()?;
+    Ok(found.len())
+}

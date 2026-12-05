@@ -90,7 +90,7 @@ object L {
     fun levelInfo(l: String) = when (l) {
         "Basic" -> t("זהים, תמונות, שמע, וידאו כל 5 שניות", "Identical, photos, audio, video every 5 s")
         "Normal" -> t("וידאו בכל שנייה", "Video every second")
-        "Full" -> t("גם גרסאות מואצות של שירים", "Also sped-up versions of songs")
+        "Full" -> t("גם גרסאות מואצות של שירים ותמונות דומות", "Also sped-up songs and similar photos")
         else -> ""
     }
 
@@ -120,6 +120,9 @@ object L {
     fun speedText(pct: String) = t("מהירות שונה ב-$pct", "Speed differs by $pct")
     val rotated get() = t("מסובב או הפוך", "Rotated or flipped")
     val undo get() = t("שחזר", "Restore")
+    val model get() = t("מודל לתמונות דומות (14MB)", "Similar-photos model (14 MB)")
+    val download get() = t("הורד", "Download")
+    val installed get() = t("מותקן", "Installed")
     val restored get() = t("שוחזרו", "Restored")
     val quarantine get() = t("תיקיית הסגר", "Quarantine folder")
     val emptyIt get() = t("רוקן", "Empty")

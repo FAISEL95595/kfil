@@ -8,7 +8,7 @@ use crate::matcher::{self, Progress};
 use crate::model::{Kind, Level, MatchDetail, Rel};
 use crate::pool::{run_items, Control, RunState};
 use crate::scan::{self, ScanRules};
-use crate::store::{Store, SIG_AUDIO, SIG_AUDIO_FAST, SIG_IMAGE, SIG_VIDEO};
+use crate::store::{Store, SIG_AUDIO, SIG_AUDIO_FAST, SIG_EMBED, SIG_IMAGE, SIG_VIDEO};
 use crate::video;
 use anyhow::{anyhow, Result};
 use parking_lot::Mutex;
@@ -24,6 +24,8 @@ pub struct RunConfig {
     pub level: Level,
     pub threads: u32,
     pub group: GroupOptions,
+    #[serde(default)]
+    pub model_path: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -292,25 +294,49 @@ fn run(inner: &Inner, cfg: &RunConfig, ctl: &Arc<Control>) -> Result<()> {
 
     set_phase(inner, 2);
     if cfg.rules.images {
-        let todo = store.lock().todo_sig(&[Kind::Image], SIG_IMAGE, 2)?;
+        let embedder = if level.embeddings() {
+            cfg.model_path.as_deref().and_then(|p| crate::embed::Embedder::load(p).ok())
+        } else {
+            None
+        };
+        let mut todo = store.lock().todo_sig(&[Kind::Image], SIG_IMAGE, 2)?;
+        if embedder.is_some() {
+            let have: std::collections::HashSet<i64> = todo.iter().map(|f| f.id).collect();
+            for f in store.lock().todo_sig(&[Kind::Image], SIG_EMBED, 1)? {
+                if !have.contains(&f.id) {
+                    todo.push(f);
+                }
+            }
+        }
+        let side = if embedder.is_some() { 256 } else { 128 };
         inner.total.store(todo.len(), Ordering::SeqCst);
         if !run_items(ctl, todo, |_, f| {
             *inner.current.lock() = f.path.clone();
-            let via_host = |h: &Host| h.image(&f.path, 128).map(|(g, w, hh)| (imagesig::sig_from_gray(&g), w, hh));
-            let internal = || imagesig::decode_small(&f.path).map(|d| (imagesig::sig_from_gray(&d.gray), d.width, d.height));
+            let via_host = |h: &Host| h.image(&f.path, side);
+            let internal = || imagesig::decode_max(&f.path, side).map(|d| (d.gray, d.width, d.height));
             let r = match host {
                 Some(h) if h.prefer_images() => via_host(h).or_else(|_| internal()),
                 Some(h) => internal().or_else(|_| via_host(h)),
                 None => internal(),
             };
+            let emb = match (&r, &embedder) {
+                (Ok((g, _, _)), Some(e)) => e.embed(g).ok(),
+                _ => None,
+            };
             let mut st = store.lock();
             match r {
-                Ok((sig, w, h)) => {
+                Ok((g, w, h)) => {
+                    let sig = imagesig::sig_from_gray(&g);
                     let _ = st.put_sig(f.id, SIG_IMAGE, 2, Some(&sig.to_bytes()), None);
                     let _ = st.put_meta(f.id, Some(w as i64), Some(h as i64), None, None);
+                    if let Some(v) = emb {
+                        let b: Vec<u8> = v.iter().map(|x| *x as u8).collect();
+                        let _ = st.put_sig(f.id, SIG_EMBED, 1, Some(&b), None);
+                    }
                 }
                 Err(e) => {
                     let _ = st.put_sig(f.id, SIG_IMAGE, 2, None, Some(&format!("{e}")));
+                    let _ = st.put_sig(f.id, SIG_EMBED, 1, None, Some(&format!("{e}")));
                 }
             }
             inner.done.fetch_add(1, Ordering::SeqCst);
@@ -405,6 +431,9 @@ fn run(inner: &Inner, cfg: &RunConfig, ctl: &Arc<Control>) -> Result<()> {
     set_phase(inner, 5);
     if cfg.rules.images {
         matcher::match_images(&store, ctl, &prog)?;
+        if level.embeddings() {
+            matcher::match_similar(&store, ctl, &prog)?;
+        }
     }
     if ctl.cancelled() {
         return Ok(());
