@@ -14,7 +14,7 @@ TARGETS="${*:-aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
 for T in $TARGETS; do
   case "$T" in
     aarch64-linux-android) ABI=arm64-v8a; TRIPLE=aarch64-linux-android$API ;;
-    armv7-linux-androideabi) ABI=armeabi-v7a; TRIPLE=armv7a-linux-androideabi$API ;;
+    armv7-linux-androideabi) ABI=armeabi-v7a; TRIPLE="armv7a-linux-androideabi$API -march=armv7-a -mfpu=neon -mfloat-abi=softfp -mthumb" ;;
     x86_64-linux-android) ABI=x86_64; TRIPLE=x86_64-linux-android$API ;;
   esac
   if command -v clang >/dev/null && [ "$(uname -m)" != "x86_64" -o ! -x "$PRE/bin/clang" ]; then

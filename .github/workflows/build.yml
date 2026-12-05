@@ -87,6 +87,23 @@ jobs:
           name: kfil-linux
           path: apps/desktop/build/compose/binaries/main-release/deb/*.deb
 
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - run: ./tools/gen-bindings.sh
+      - working-directory: apps
+        run: ./gradlew --no-daemon :desktop:packageReleaseDmg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kfil-macos
+          path: apps/desktop/build/compose/binaries/main-release/dmg/*.dmg
+
   android:
     runs-on: ubuntu-latest
     steps:
@@ -105,11 +122,11 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: kfil-android
-          path: apps/android/build/outputs/apk/release/*.apk
+          path: apps/android/build/outputs/apk/release/android-universal-release.apk
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [windows, linux, android]
+    needs: [windows, linux, macos, android]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -117,4 +134,7 @@ jobs:
           path: dist
       - uses: softprops/action-gh-release@v2
         with:
-          files: dist/**/*
+          files: |
+            dist/kfil-windows/*
+            dist/kfil-linux/*
+            dist/kfil-macos/*

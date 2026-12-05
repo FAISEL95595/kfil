@@ -8,6 +8,9 @@ set +a
 V=$(grep -oE 'versionName = "[^"]+"' "$ROOT/apps/android/build.gradle.kts" | cut -d'"' -f2)
 OUT="$HOME/files_from_claude/apk/kfil"
 mkdir -p "$OUT"
-cp "$ROOT/apps/android/build/outputs/apk/release/android-release.apk" "$OUT/kfil-$V.apk"
-ls -t "$OUT"/*.apk | tail -n +3 | xargs -r rm -f
-echo "$OUT/kfil-$V.apk"
+rm -f "$OUT"/kfil-*.apk
+for f in "$ROOT"/apps/android/build/outputs/apk/release/android-*-release.apk; do
+  abi=$(basename "$f" | sed -E 's/android-(.*)-release.apk/\1/')
+  cp "$f" "$OUT/kfil-$V-$abi.apk"
+done
+ls -la "$OUT"
