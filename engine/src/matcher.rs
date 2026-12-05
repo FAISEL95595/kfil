@@ -362,7 +362,7 @@ fn is_family(d: &MatchDetail, partial: Rel) -> bool {
 pub const SIMILAR_COS: f32 = 0.90;
 pub const SIMILAR_WINDOW_S: i64 = 15 * 60;
 
-pub fn match_similar(store: &Mutex<Store>, ctl: &Control, prog: &Progress) -> Result<usize> {
+pub fn match_similar(store: &Mutex<Store>, ctl: &Control, prog: &Progress, threshold: f32) -> Result<usize> {
     let rows = store.lock().sigs_with_mtime(crate::store::SIG_EMBED)?;
     let v: Vec<(i64, i64, Vec<i8>)> = rows.into_iter().map(|(id, m, b)| (id, m, b.into_iter().map(|x| x as i8).collect())).collect();
     let strong: std::collections::HashSet<(i64, i64)> = store
@@ -387,7 +387,7 @@ pub fn match_similar(store: &Mutex<Store>, ctl: &Control, prog: &Progress) -> Re
                 break;
             }
             let c = crate::embed::cosine(ea, eb);
-            if c >= SIMILAR_COS && !strong.contains(&((*ia).min(*ib), (*ia).max(*ib))) {
+            if c >= threshold && !strong.contains(&((*ia).min(*ib), (*ia).max(*ib))) {
                 found.push((*ia, *ib, c));
             }
         }

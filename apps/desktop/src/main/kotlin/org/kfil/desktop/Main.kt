@@ -80,7 +80,7 @@ import javax.swing.UIManager
 
 fun main() {
     runCatching { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()) }
-    val core = Core(Platform.dataDir, null, Platform.ffmpegDir)
+    val core = Core(Platform.dataDir, null, Platform.ffmpegDir) { Platform.builtinModel() }
     core.loadSettings(Settings(roots = Platform.defaultRoots()))
     core.estimate()
     core.refresh()
@@ -155,8 +155,8 @@ fun TopBar(core: Core) {
             val line = buildString {
                 append(L.state(s.state))
                 if (s.state == "running" || s.state == "paused") {
-                    append(" · ").append(L.phase(s.phase)).append(" (${s.phaseIndex + 1u}/${s.phases})")
-                    if (s.total > 0u) append(" · ${s.done}/${s.total}")
+                    append(" · ").append(L.phase(s.phase)).append(" " + Fmt.iso("(${s.phaseIndex + 1u}/${s.phases})"))
+                    if (s.total > 0u) append(" · " + Fmt.iso("${s.done}/${s.total}"))
                     s.etaS?.let { append(" · ${L.eta} ${Fmt.span(it)}") }
                 } else if (s.state == "done") {
                     append(" · ${s.files} ${L.files} · ${s.groups} ${L.groups} · ${L.elapsed} ${Fmt.span(s.elapsedS)}")
@@ -238,17 +238,7 @@ fun SidePanel(core: Core, s: Settings, modifier: Modifier) {
             }
         }
 
-        if (chosen == "Full") {
-            val m by core.model.collectAsState()
-            Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(L.model, Modifier.weight(1f), fontSize = 13.sp)
-                when {
-                    m >= 1f -> Text(L.installed, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
-                    m >= 0f -> LinearProgressIndicator(progress = { m }, modifier = Modifier.width(90.dp))
-                    else -> TextButton(onClick = { core.downloadModel() }) { Text(L.download) }
-                }
-            }
-        }
+        if (chosen == "Full") ModelSection(core, s, locked)
 
         SectionTitle(L.settings)
         SwitchRow(L.skipSystem, s.skipSystem, !locked) { v -> core.updateSettings { it.copy(skipSystem = v) } }
@@ -380,7 +370,7 @@ fun GroupDetail(core: Core, current: Long?, modifier: Modifier) {
         Spacer(Modifier.height(8.dp))
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(Links.ordered(g), key = { it.id }) { m ->
-                MemberCard(m, m.id in gv.selected, if (m.keep) null else Links.forMember(g, m)?.let { Links.describe(it, m) }, { core.toggle(g.id, m.id) })
+                MemberCard(m, m.id in gv.selected, if (m.keep) null else Links.forMember(g, m)?.let { Links.describe(it, m, g) }, { core.toggle(g.id, m.id) })
             }
         }
     }
@@ -413,4 +403,45 @@ fun MemberCard(m: FfiMember, selected: Boolean, relation: String?, onToggle: () 
             Text(if (selected) L.toDelete else L.keep, fontSize = 12.sp, color = if (selected) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
         }
     }
+}
+
+@Composable
+fun ModelSection(core: Core, s: Settings, locked: Boolean) {
+    val entries by core.modelEntries.collectAsState()
+    val prog by core.modelProgress.collectAsState()
+    val err by core.modelError.collectAsState()
+    Text(L.model, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 10.dp))
+    entries.forEach { e ->
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            RadioButton(selected = s.model == e.id, onClick = { core.selectModel(e.id) }, enabled = !locked && e.path != null)
+            Text(when (e.id) { "builtin" -> L.modelBuiltin; "dinov2" -> L.modelAdvanced; else -> e.label }, Modifier.weight(1f), fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val p = prog[e.id]
+            when {
+                p != null -> LinearProgressIndicator(progress = { p }, modifier = Modifier.width(70.dp))
+                e.path == null -> TextButton(onClick = { core.downloadAdvanced() }, enabled = !locked) { Text(L.download + " · " + e.sizeMb + "MB") }
+                e.id != "builtin" -> TextButton(onClick = { core.removeModel(e.id) }, enabled = !locked) { Text(L.remove) }
+            }
+        }
+    }
+    var url by remember { mutableStateOf("") }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        TextButton(onClick = {
+            val ch = JFileChooser()
+            ch.fileFilter = javax.swing.filechooser.FileNameExtensionFilter("ONNX", "onnx")
+            if (ch.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) ch.selectedFile?.let { f -> core.importModel(f.name, f.inputStream()) }
+        }, enabled = !locked) { Text(L.importFile) }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        androidx.compose.material3.OutlinedTextField(value = url, onValueChange = { url = it }, singleLine = true, modifier = Modifier.weight(1f), textStyle = androidx.compose.ui.text.TextStyle(fontSize = 12.sp, textDirection = androidx.compose.ui.text.style.TextDirection.Ltr), placeholder = { Text("https://…/model.onnx", fontSize = 12.sp) })
+        TextButton(onClick = { core.importModelUrl(url.trim()); url = "" }, enabled = !locked && url.startsWith("http")) { Text(L.importUrl) }
+    }
+    prog["url"]?.let { LinearProgressIndicator(progress = { it }, modifier = Modifier.fillMaxWidth()) }
+    err?.let { Text(L.modelFailed + ": " + it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp, maxLines = 3, overflow = TextOverflow.Ellipsis) }
+    val auto = s.similarThreshold <= 0f
+    val shown = if (auto) core.models.defaultThreshold(s.model) else s.similarThreshold
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(L.similarity + ": " + String.format(java.util.Locale.US, "%.2f", shown) + if (auto) " (" + L.auto + ")" else "", Modifier.weight(1f), fontSize = 13.sp)
+        if (!auto) TextButton(onClick = { core.updateSettings { it.copy(similarThreshold = 0f) } }) { Text(L.auto) }
+    }
+    Slider(value = shown, onValueChange = { v -> core.updateSettings { it.copy(similarThreshold = Math.round(v * 100) / 100f) } }, valueRange = 0.6f..0.98f, enabled = !locked)
 }

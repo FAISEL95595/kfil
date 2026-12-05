@@ -328,7 +328,7 @@ impl KfilEngine {
         self.eng.has_host()
     }
 
-    pub fn start(&self, rules: FfiRules, level: FfiLevel, threads: u32, options: FfiGroupOptions, model_path: Option<String>) -> Result<(), KfilError> {
+    pub fn start(&self, rules: FfiRules, level: FfiLevel, threads: u32, options: FfiGroupOptions, model_path: Option<String>, similar_threshold: Option<f32>) -> Result<(), KfilError> {
         let r = ScanRules {
             roots: rules.roots,
             excludes: rules.excludes,
@@ -341,7 +341,7 @@ impl KfilEngine {
             video: rules.video,
             other: rules.other,
         };
-        self.eng.start(RunConfig { rules: r, level: level.into(), threads, group: opts(&options), model_path })?;
+        self.eng.start(RunConfig { rules: r, level: level.into(), threads, group: opts(&options), model_path, similar_threshold })?;
         Ok(())
     }
 
@@ -418,10 +418,10 @@ impl KfilEngine {
         Ok(())
     }
 
-    pub fn estimate(&self, device: FfiDevice, bench: FfiBench, threads: u32) -> Result<Vec<FfiEstimate>, KfilError> {
+    pub fn estimate(&self, device: FfiDevice, bench: FfiBench, threads: u32, embed_s_per_image: f64) -> Result<Vec<FfiEstimate>, KfilError> {
         let d = to_device(&device);
         let b = Bench { audio_s_per_min: bench.audio_s_per_min, image_s_per_mp: bench.image_s_per_mp };
-        Ok(self.eng.estimate(&d, &b, threads)?.into_iter().map(|e| FfiEstimate { level: e.level.into(), seconds: e.seconds }).collect())
+        Ok(self.eng.estimate(&d, &b, threads, embed_s_per_image)?.into_iter().map(|e| FfiEstimate { level: e.level.into(), seconds: e.seconds }).collect())
     }
 }
 
@@ -439,6 +439,34 @@ pub fn benchmark() -> FfiBench {
 pub fn recommend(estimates: Vec<FfiEstimate>, device: FfiDevice) -> FfiLevel {
     let est: Vec<level::Estimate> = estimates.into_iter().map(|e| level::Estimate { level: e.level.into(), seconds: e.seconds }).collect();
     level::recommend(&est, &to_device(&device)).into()
+}
+
+#[derive(Clone, Debug, uniffi::Record)]
+pub struct FfiModelCheck {
+    pub ok: bool,
+    pub error: Option<String>,
+    pub dims: u32,
+    pub threshold: f32,
+    pub name: String,
+    pub seconds_per_image: f64,
+}
+
+#[uniffi::export]
+pub fn check_model(path: String) -> FfiModelCheck {
+    let info = kfil_engine::embed::ModelInfo::for_model(&path);
+    let img = image::GrayImage::from_fn(256, 256, |x, y| image::Luma([((x * 3) ^ (y * 5)) as u8]));
+    let probe = kfil_engine::embed::Embedder::load(&path).and_then(|e| {
+        let v = e.embed(&img)?;
+        let t = std::time::Instant::now();
+        e.embed(&img)?;
+        e.embed(&img)?;
+        Ok((v, t.elapsed().as_secs_f64() / 2.0))
+    });
+    match probe {
+        Ok((v, s)) if v.len() >= 16 => FfiModelCheck { ok: true, error: None, dims: v.len() as u32, threshold: info.threshold, name: info.name, seconds_per_image: s },
+        Ok((v, _)) => FfiModelCheck { ok: false, error: Some(format!("output too small ({})", v.len())), dims: v.len() as u32, threshold: info.threshold, name: info.name, seconds_per_image: 0.0 },
+        Err(e) => FfiModelCheck { ok: false, error: Some(format!("{e:#}")), dims: 0, threshold: info.threshold, name: info.name, seconds_per_image: 0.0 },
+    }
 }
 
 #[uniffi::export]

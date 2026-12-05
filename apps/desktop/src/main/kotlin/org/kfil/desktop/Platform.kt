@@ -28,6 +28,13 @@ object Platform {
         res?.takeIf { File(it, exe).exists() }?.path
     }
 
+    fun builtinModel(): String? {
+        val name = "models/mobilenetv2-12.onnx"
+        val res = System.getProperty("compose.application.resources.dir")
+        return listOfNotNull(res?.let { File(it, name) }, File("resources/common/$name"), File("desktop/resources/common/$name"))
+            .firstOrNull { it.exists() }?.path
+    }
+
     fun ffmpeg(): String = ffmpegDir?.let { File(it, if (windows) "ffmpeg.exe" else "ffmpeg").path } ?: "ffmpeg"
 
     fun defaultRoots(): List<String> {

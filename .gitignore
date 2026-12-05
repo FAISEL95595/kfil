@@ -12,3 +12,5 @@ __pycache__/
 /apps/.gradle/
 /apps/.kotlin/
 /apps/local.properties
+/apps/desktop/resources/common/models/
+/apps/android/src/main/assets/models/

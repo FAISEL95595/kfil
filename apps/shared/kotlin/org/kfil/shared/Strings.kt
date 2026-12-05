@@ -116,11 +116,21 @@ object L {
         else -> r
     }
 
-    fun matchText(len: String, a: String, b: String) = t("תואם $len: מ-$a ומ-$b", "Matches $len: from $a and from $b")
+    fun sharedFromStart(len: String) = t("$len משותפות מההתחלה", "$len shared from the start")
+    fun sharedAt(len: String, here: String, there: String, keeper: Boolean) =
+        if (keeper) t("$len משותפות · כאן מ-$here · בקובץ שנשמר מ-$there", "$len shared · here from $here · in the kept file from $there")
+        else t("$len משותפות · כאן מ-$here · בקובץ השני מ-$there", "$len shared · here from $here · in the other file from $there")
     fun speedText(pct: String) = t("מהירות שונה ב-$pct", "Speed differs by $pct")
     val rotated get() = t("מסובב או הפוך", "Rotated or flipped")
     val undo get() = t("שחזר", "Restore")
-    val model get() = t("מודל לתמונות דומות (14MB)", "Similar-photos model (14 MB)")
+    val model get() = t("מודל לתמונות דומות", "Similar-photos model")
+    val modelBuiltin get() = t("מובנה · מהיר", "Built-in · fast")
+    val modelAdvanced get() = t("מתקדם · DINOv2 · מדויק יותר, איטי פי 30", "Advanced · DINOv2 · more accurate, 30x slower")
+    val importFile get() = t("ייבא מקובץ", "Import file")
+    val importUrl get() = t("הורד מקישור", "Download from link")
+    val similarity get() = t("סף דמיון", "Similarity threshold")
+    val auto get() = t("אוטומטי", "Auto")
+    val modelFailed get() = t("המודל לא נטען", "Model could not be loaded")
     val download get() = t("הורד", "Download")
     val installed get() = t("מותקן", "Installed")
     val restored get() = t("שוחזרו", "Restored")

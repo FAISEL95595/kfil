@@ -14,14 +14,19 @@ object Links {
         return mine.firstOrNull { keeper != null && (it.a == keeper || it.b == keeper) } ?: mine.maxByOrNull { it.score }
     }
 
-    fun describe(l: FfiLink, m: FfiMember): String {
+    fun describe(l: FfiLink, m: FfiMember, g: FfiGroup? = null): String {
         val parts = mutableListOf(L.rel(l.rel))
         if (l.len > 0) {
             val mineStart = if (l.a == m.id) l.aStart else l.bStart
             val otherStart = if (l.a == m.id) l.bStart else l.aStart
-            parts.add(L.matchText(Fmt.time(l.len), Fmt.time(mineStart), Fmt.time(otherStart)))
+            val other = if (l.a == m.id) l.b else l.a
+            val keeper = g?.members?.firstOrNull { it.id == other }?.keep ?: true
+            parts.add(
+                if (mineStart < 1.0 && otherStart < 1.0) L.sharedFromStart(Fmt.time(l.len))
+                else L.sharedAt(Fmt.time(l.len), Fmt.time(mineStart), Fmt.time(otherStart), keeper)
+            )
         }
-        if (l.speed > 0 && abs(l.speed - 1.0) > 0.004) parts.add(L.speedText(Fmt.pct(abs(l.speed - 1.0))))
+        if (l.speed > 0 && abs(l.speed - 1.0) >= 0.01) parts.add(L.speedText(Fmt.pct(abs(l.speed - 1.0))))
         if (l.orient.toInt() in 1..7) parts.add(L.rotated)
         return parts.joinToString(" · ")
     }

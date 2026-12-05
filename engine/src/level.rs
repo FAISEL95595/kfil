@@ -71,7 +71,7 @@ pub fn benchmark() -> Bench {
     Bench { audio_s_per_min, image_s_per_mp: img_s / ((w * h) as f64 / 1e6) }
 }
 
-pub fn estimate(inv: &[(Kind, i64, i64)], dev: &Device, b: &Bench, threads: u32) -> Vec<Estimate> {
+pub fn estimate(inv: &[(Kind, i64, i64)], dev: &Device, b: &Bench, threads: u32, embed_s_per_image: f64) -> Vec<Estimate> {
     let mut img_mp = 0.0;
     let mut audio_min = 0.0;
     let mut video_min = 0.0;
@@ -95,8 +95,7 @@ pub fn estimate(inv: &[(Kind, i64, i64)], dev: &Device, b: &Bench, threads: u32)
     let video_audio = video_min * b.audio_s_per_min;
     let video_frames_1 = video_min * b.audio_s_per_min * 6.0;
     let video_frames_5 = video_frames_1 * 0.3;
-    let cpu = (b.image_s_per_mp / 0.02).max(0.2);
-    let embed = img_count * 0.06 * cpu;
+    let embed = img_count * embed_s_per_image.max(0.0);
     let base = files * 0.0004 + images + audio + video_audio;
     let basic = (base + video_frames_5) / par;
     let normal = (base + video_frames_1) / par;

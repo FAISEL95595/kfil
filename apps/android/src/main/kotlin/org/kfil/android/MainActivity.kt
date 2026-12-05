@@ -197,11 +197,11 @@ fun ScanScreen(core: Core, openResults: () -> Unit) {
         }
         Section(L.state(s.state)) {
             if (locked) {
-                Text(L.phase(s.phase) + " (${s.phaseIndex + 1u}/${s.phases})", fontSize = 14.sp)
+                Text(L.phase(s.phase) + " " + Fmt.iso("(${s.phaseIndex + 1u}/${s.phases})"), fontSize = 14.sp)
                 val frac = if (s.total > 0u) s.done.toFloat() / s.total.toFloat() else 0f
                 LinearProgressIndicator(progress = { (s.phaseIndex.toFloat() + frac) / s.phases.toFloat() }, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
                 Text(listOfNotNull(
-                    if (s.total > 0u) "${s.done}/${s.total}" else null,
+                    if (s.total > 0u) Fmt.iso("${s.done}/${s.total}") else null,
                     s.etaS?.let { "${L.eta} ${Fmt.span(it)}" },
                     "${L.elapsed} ${Fmt.span(s.elapsedS)}",
                 ).joinToString(" · "), fontSize = 13.sp)
@@ -230,7 +230,7 @@ fun ScanScreen(core: Core, openResults: () -> Unit) {
         Section(L.folders) {
             settings.roots.forEach { r ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(r, Modifier.weight(1f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(r, Modifier.weight(1f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, style = androidx.compose.ui.text.TextStyle(textDirection = androidx.compose.ui.text.style.TextDirection.Content))
                     TextButton(onClick = { core.updateSettings { it.copy(roots = it.roots - r) } }, enabled = !locked) { Text(L.remove) }
                 }
             }
@@ -256,17 +256,7 @@ fun ScanScreen(core: Core, openResults: () -> Unit) {
                     }
                 }
             }
-            if (chosen == "Full") {
-                val m by core.model.collectAsState()
-                Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(L.model, Modifier.weight(1f), fontSize = 13.sp)
-                    when {
-                        m >= 1f -> Text(L.installed, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
-                        m >= 0f -> LinearProgressIndicator(progress = { m }, modifier = Modifier.width(90.dp))
-                        else -> TextButton(onClick = { core.downloadModel() }) { Text(L.download) }
-                    }
-                }
-            }
+            if (chosen == "Full") ModelSection(core, settings, locked)
         }
     }
 }
@@ -418,7 +408,7 @@ fun GroupScreen(core: Core, id: Long) {
                         Text(Fmt.name(m.path), fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 14.sp, style = androidx.compose.ui.text.TextStyle(textDirection = androidx.compose.ui.text.style.TextDirection.Content))
                         Text(Fmt.dir(m.path), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant, style = androidx.compose.ui.text.TextStyle(textDirection = androidx.compose.ui.text.style.TextDirection.Content))
                         Text(listOfNotNull(Fmt.bytes(m.size), Fmt.dims(m.width, m.height), m.duration?.let { Fmt.time(it) }).joinToString(" · "), fontSize = 12.sp)
-                        if (!m.keep && link != null) Text(Links.describe(link, m), fontSize = 12.sp, color = MaterialTheme.colorScheme.tertiary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        if (!m.keep && link != null) Text(Links.describe(link, m, g), fontSize = 12.sp, color = MaterialTheme.colorScheme.tertiary, maxLines = 4, overflow = TextOverflow.Ellipsis)
                     }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Checkbox(checked = selected, onCheckedChange = { core.toggle(g.id, m.id) })
@@ -464,11 +454,53 @@ fun SettingsScreen(core: Core) {
             }
         }
         Section(L.preferred) {
-            Text(s.preferred.ifBlank { L.none }, fontSize = 13.sp)
+            Text(s.preferred.ifBlank { L.none }, fontSize = 13.sp, style = androidx.compose.ui.text.TextStyle(textDirection = androidx.compose.ui.text.style.TextDirection.Content))
             Row {
                 TextButton(onClick = { tree.launch(null) }) { Text(L.addFolder) }
                 if (s.preferred.isNotBlank()) TextButton(onClick = { core.updateSettings { it.copy(preferred = "") }; core.refresh() }) { Text(L.remove) }
             }
         }
     }
+}
+
+@Composable
+fun ModelSection(core: Core, s: org.kfil.shared.Settings, locked: Boolean) {
+    val ctx = LocalContext.current
+    val entries by core.modelEntries.collectAsState()
+    val prog by core.modelProgress.collectAsState()
+    val err by core.modelError.collectAsState()
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val name = ctx.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null } ?: "model.onnx"
+            ctx.contentResolver.openInputStream(uri)?.let { core.importModel(name, it) }
+        }
+    }
+    Text(L.model, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 10.dp))
+    entries.forEach { e ->
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            RadioButton(selected = s.model == e.id, onClick = { core.selectModel(e.id) }, enabled = !locked && e.path != null)
+            Text(when (e.id) { "builtin" -> L.modelBuiltin; "dinov2" -> L.modelAdvanced; else -> e.label }, Modifier.weight(1f), fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val p = prog[e.id]
+            when {
+                p != null -> LinearProgressIndicator(progress = { p }, modifier = Modifier.width(70.dp))
+                e.path == null -> TextButton(onClick = { core.downloadAdvanced() }, enabled = !locked) { Text(L.download + " · " + e.sizeMb + "MB") }
+                e.id != "builtin" -> TextButton(onClick = { core.removeModel(e.id) }, enabled = !locked) { Text(L.remove) }
+            }
+        }
+    }
+    TextButton(onClick = { pick.launch(arrayOf("*/*")) }, enabled = !locked) { Text(L.importFile) }
+    var url by remember { mutableStateOf("") }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        androidx.compose.material3.OutlinedTextField(value = url, onValueChange = { url = it }, singleLine = true, modifier = Modifier.weight(1f), textStyle = androidx.compose.ui.text.TextStyle(fontSize = 12.sp, textDirection = androidx.compose.ui.text.style.TextDirection.Ltr), placeholder = { Text("https://…/model.onnx", fontSize = 12.sp) })
+        TextButton(onClick = { core.importModelUrl(url.trim()); url = "" }, enabled = !locked && url.startsWith("http")) { Text(L.importUrl) }
+    }
+    prog["url"]?.let { LinearProgressIndicator(progress = { it }, modifier = Modifier.fillMaxWidth()) }
+    err?.let { Text(L.modelFailed + ": " + it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp, maxLines = 3, overflow = TextOverflow.Ellipsis) }
+    val auto = s.similarThreshold <= 0f
+    val shown = if (auto) core.models.defaultThreshold(s.model) else s.similarThreshold
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(L.similarity + ": " + String.format(java.util.Locale.US, "%.2f", shown) + if (auto) " (" + L.auto + ")" else "", Modifier.weight(1f), fontSize = 13.sp)
+        if (!auto) TextButton(onClick = { core.updateSettings { it.copy(similarThreshold = 0f) } }) { Text(L.auto) }
+    }
+    Slider(value = shown, onValueChange = { v -> core.updateSettings { it.copy(similarThreshold = Math.round(v * 100) / 100f) } }, valueRange = 0.6f..0.98f, enabled = !locked)
 }

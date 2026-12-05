@@ -787,6 +787,8 @@ internal object IntegrityCheckingUniffiLib {
     internal fun ensureInitialized() = Unit
     external fun uniffi_kfil_ffi_checksum_func_benchmark(
     ): Int
+    external fun uniffi_kfil_ffi_checksum_func_check_model(
+    ): Int
     external fun uniffi_kfil_ffi_checksum_func_engine_version(
     ): Int
     external fun uniffi_kfil_ffi_checksum_func_recommend(
@@ -875,7 +877,7 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_kfil_ffi_fn_method_kfilengine_cancel(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_kfil_ffi_fn_method_kfilengine_estimate(`ptr`: Long,`device`: RustBuffer.ByValue,`bench`: RustBuffer.ByValue,`threads`: Int,uniffi_out_err: Pointer, 
+    external fun uniffi_kfil_ffi_fn_method_kfilengine_estimate(`ptr`: Long,`device`: RustBuffer.ByValue,`bench`: RustBuffer.ByValue,`threads`: Int,`embedSPerImage`: Double,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_kfil_ffi_fn_method_kfilengine_groups_page(`ptr`: Long,`kind`: RustBuffer.ByValue,`offset`: Int,`limit`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -891,11 +893,13 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_kfil_ffi_fn_method_kfilengine_set_threads(`ptr`: Long,`n`: Int,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_kfil_ffi_fn_method_kfilengine_start(`ptr`: Long,`rules`: RustBuffer.ByValue,`level`: RustBuffer.ByValue,`threads`: Int,`options`: RustBuffer.ByValue,`modelPath`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    external fun uniffi_kfil_ffi_fn_method_kfilengine_start(`ptr`: Long,`rules`: RustBuffer.ByValue,`level`: RustBuffer.ByValue,`threads`: Int,`options`: RustBuffer.ByValue,`modelPath`: RustBuffer.ByValue,`similarThreshold`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_kfil_ffi_fn_method_kfilengine_status(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_kfil_ffi_fn_func_benchmark(uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_kfil_ffi_fn_func_check_model(`path`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_kfil_ffi_fn_func_engine_version(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1023,6 +1027,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_kfil_ffi_checksum_func_benchmark() and 0xFFFF) != 3886) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_kfil_ffi_checksum_func_check_model() and 0xFFFF) != 38192) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_kfil_ffi_checksum_func_engine_version() and 0xFFFF) != 31199) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1050,7 +1057,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_kfil_ffi_checksum_method_kfilengine_cancel() and 0xFFFF) != 49803) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_kfil_ffi_checksum_method_kfilengine_estimate() and 0xFFFF) != 58145) {
+    if ((lib.uniffi_kfil_ffi_checksum_method_kfilengine_estimate() and 0xFFFF) != 53135) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_kfil_ffi_checksum_method_kfilengine_groups_page() and 0xFFFF) != 58201) {
@@ -1074,7 +1081,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_kfil_ffi_checksum_method_kfilengine_set_threads() and 0xFFFF) != 762) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_kfil_ffi_checksum_method_kfilengine_start() and 0xFFFF) != 2958) {
+    if ((lib.uniffi_kfil_ffi_checksum_method_kfilengine_start() and 0xFFFF) != 813) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_kfil_ffi_checksum_method_kfilengine_status() and 0xFFFF) != 4056) {
@@ -1364,6 +1371,29 @@ public object FfiConverterLong: FfiConverter<Long, Long> {
 
     override fun write(value: Long, buf: ByteBuffer) {
         buf.putLong(value)
+    }
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterFloat: FfiConverter<Float, Float> {
+    override fun lift(value: Float): Float {
+        return value
+    }
+
+    override fun read(buf: ByteBuffer): Float {
+        return buf.getFloat()
+    }
+
+    override fun lower(value: Float): Float {
+        return value
+    }
+
+    override fun allocationSize(value: Float) = 4UL
+
+    override fun write(value: Float, buf: ByteBuffer) {
+        buf.putFloat(value)
     }
 }
 
@@ -2058,7 +2088,7 @@ public interface KfilEngineInterface {
     
     fun `cancel`()
     
-    fun `estimate`(`device`: FfiDevice, `bench`: FfiBench, `threads`: kotlin.UInt): List<FfiEstimate>
+    fun `estimate`(`device`: FfiDevice, `bench`: FfiBench, `threads`: kotlin.UInt, `embedSPerImage`: kotlin.Double): List<FfiEstimate>
     
     fun `groupsPage`(`kind`: kotlin.String?, `offset`: kotlin.UInt, `limit`: kotlin.UInt): List<FfiGroup>
     
@@ -2074,7 +2104,7 @@ public interface KfilEngineInterface {
     
     fun `setThreads`(`n`: kotlin.UInt)
     
-    fun `start`(`rules`: FfiRules, `level`: FfiLevel, `threads`: kotlin.UInt, `options`: FfiGroupOptions, `modelPath`: kotlin.String?)
+    fun `start`(`rules`: FfiRules, `level`: FfiLevel, `threads`: kotlin.UInt, `options`: FfiGroupOptions, `modelPath`: kotlin.String?, `similarThreshold`: kotlin.Float?)
     
     fun `status`(): FfiStatus
     
@@ -2211,7 +2241,7 @@ open class KfilEngine: Disposable, AutoCloseable, KfilEngineInterface
     
 
     
-    @Throws(KfilException::class)override fun `estimate`(`device`: FfiDevice, `bench`: FfiBench, `threads`: kotlin.UInt): List<FfiEstimate> {
+    @Throws(KfilException::class)override fun `estimate`(`device`: FfiDevice, `bench`: FfiBench, `threads`: kotlin.UInt, `embedSPerImage`: kotlin.Double): List<FfiEstimate> {
             return FfiConverterSequenceTypeFfiEstimate.lift(
     callWithHandle {
     uniffiRustCallWithError(KfilException) { _status ->
@@ -2220,7 +2250,8 @@ open class KfilEngine: Disposable, AutoCloseable, KfilEngineInterface
         
         FfiConverterTypeFfiDevice.lower(`device`),
         FfiConverterTypeFfiBench.lower(`bench`),
-        FfiConverterUInt.lower(`threads`),_status)
+        FfiConverterUInt.lower(`threads`),
+        FfiConverterDouble.lower(`embedSPerImage`),_status)
 }
     }
     )
@@ -2323,7 +2354,7 @@ open class KfilEngine: Disposable, AutoCloseable, KfilEngineInterface
     
 
     
-    @Throws(KfilException::class)override fun `start`(`rules`: FfiRules, `level`: FfiLevel, `threads`: kotlin.UInt, `options`: FfiGroupOptions, `modelPath`: kotlin.String?)
+    @Throws(KfilException::class)override fun `start`(`rules`: FfiRules, `level`: FfiLevel, `threads`: kotlin.UInt, `options`: FfiGroupOptions, `modelPath`: kotlin.String?, `similarThreshold`: kotlin.Float?)
         = 
     callWithHandle {
     uniffiRustCallWithError(KfilException) { _status ->
@@ -2334,7 +2365,8 @@ open class KfilEngine: Disposable, AutoCloseable, KfilEngineInterface
         FfiConverterTypeFfiLevel.lower(`level`),
         FfiConverterUInt.lower(`threads`),
         FfiConverterTypeFfiGroupOptions.lower(`options`),
-        FfiConverterOptionalString.lower(`modelPath`),_status)
+        FfiConverterOptionalString.lower(`modelPath`),
+        FfiConverterOptionalFloat.lower(`similarThreshold`),_status)
 }
     }
     
@@ -2943,6 +2975,64 @@ public object FfiConverterTypeFfiMember: FfiConverterRustBuffer<FfiMember> {
 
 
 
+data class FfiModelCheck (
+    var `ok`: kotlin.Boolean
+    , 
+    var `error`: kotlin.String?
+    , 
+    var `dims`: kotlin.UInt
+    , 
+    var `threshold`: kotlin.Float
+    , 
+    var `name`: kotlin.String
+    , 
+    var `secondsPerImage`: kotlin.Double
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiModelCheck: FfiConverterRustBuffer<FfiModelCheck> {
+    override fun read(buf: ByteBuffer): FfiModelCheck {
+        return FfiModelCheck(
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterDouble.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiModelCheck) = (
+            FfiConverterBoolean.allocationSize(value.`ok`) +
+            FfiConverterOptionalString.allocationSize(value.`error`) +
+            FfiConverterUInt.allocationSize(value.`dims`) +
+            FfiConverterFloat.allocationSize(value.`threshold`) +
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterDouble.allocationSize(value.`secondsPerImage`)
+    )
+
+    override fun write(value: FfiModelCheck, buf: ByteBuffer) {
+            FfiConverterBoolean.write(value.`ok`, buf)
+            FfiConverterOptionalString.write(value.`error`, buf)
+            FfiConverterUInt.write(value.`dims`, buf)
+            FfiConverterFloat.write(value.`threshold`, buf)
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterDouble.write(value.`secondsPerImage`, buf)
+    }
+}
+
+
+
 data class FfiRules (
     var `roots`: List<kotlin.String>
     , 
@@ -3300,6 +3390,38 @@ public object FfiConverterOptionalLong: FfiConverterRustBuffer<kotlin.Long?> {
         } else {
             buf.put(1)
             FfiConverterLong.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalFloat: FfiConverterRustBuffer<kotlin.Float?> {
+    override fun read(buf: ByteBuffer): kotlin.Float? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterFloat.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.Float?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterFloat.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.Float?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterFloat.write(value, buf)
         }
     }
 }
@@ -3700,6 +3822,17 @@ public object FfiConverterSequenceTypeFfiMember: FfiConverterRustBuffer<List<Ffi
     UniffiLib.uniffi_kfil_ffi_fn_func_benchmark(
     
         _status)
+}
+    )
+    }
+    
+ fun `checkModel`(`path`: kotlin.String): FfiModelCheck {
+            return FfiConverterTypeFfiModelCheck.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_kfil_ffi_fn_func_check_model(
+    
+        
+        FfiConverterString.lower(`path`),_status)
 }
     )
     }

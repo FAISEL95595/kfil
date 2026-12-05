@@ -26,7 +26,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Deb, TargetFormat.Dmg)
             packageName = "Kfil"
-            packageVersion = "1.0.0"
+            packageVersion = "1.1.0"
             description = "Find duplicate photos, songs and videos"
             vendor = "Kfil"
             licenseFile.set(project.file("../../LICENSE"))

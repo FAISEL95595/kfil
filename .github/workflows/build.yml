@@ -29,7 +29,7 @@ jobs:
           java-version: "21"
       - name: Engine + bindings
         shell: bash
-        run: ./tools/gen-bindings.sh
+        run: ./tools/gen-bindings.sh && ./tools/fetch-models.sh
       - name: ffmpeg
         shell: pwsh
         run: |
@@ -79,7 +79,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-      - run: ./tools/gen-bindings.sh
+      - run: ./tools/gen-bindings.sh && ./tools/fetch-models.sh
       - working-directory: apps
         run: ./gradlew --no-daemon :desktop:packageReleaseDeb
       - uses: actions/upload-artifact@v4
@@ -96,7 +96,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-      - run: ./tools/gen-bindings.sh
+      - run: ./tools/gen-bindings.sh && ./tools/fetch-models.sh
       - working-directory: apps
         run: ./gradlew --no-daemon :desktop:packageReleaseDmg
       - uses: actions/upload-artifact@v4
@@ -115,7 +115,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-      - run: ./tools/gen-bindings.sh
+      - run: ./tools/gen-bindings.sh && ./tools/fetch-models.sh
       - run: ANDROID_NDK=$ANDROID_NDK_LATEST_HOME ./tools/build-android-libs.sh
       - working-directory: apps
         run: ./gradlew --no-daemon :android:assembleRelease

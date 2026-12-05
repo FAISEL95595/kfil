@@ -34,12 +34,27 @@ class App : Application() {
             coreRef?.let { return it }
             synchronized(this) {
                 coreRef?.let { return it }
-                val c = Core(ctx.filesDir, AndroidDecoder(ctx.applicationContext), null)
+                val c = Core(ctx.filesDir, AndroidDecoder(ctx.applicationContext), null) { builtinModel(ctx.applicationContext) }
                 c.device = device(ctx)
                 c.loadSettings(Settings(roots = listOf(Environment.getExternalStorageDirectory().path)))
                 coreRef = c
                 return c
             }
+        }
+
+        private fun builtinModel(ctx: Context): String? {
+            val dir = File(ctx.filesDir, "models/builtin").apply { mkdirs() }
+            val f = File(dir, "mobilenetv2-12.onnx")
+            if (!f.exists()) {
+                runCatching {
+                    for (n in listOf("mobilenetv2-12.onnx.json", "mobilenetv2-12.onnx")) {
+                        val tmp = File(dir, "$n.part")
+                        ctx.assets.open("models/$n").use { i -> tmp.outputStream().use { o -> i.copyTo(o) } }
+                        tmp.renameTo(File(dir, n))
+                    }
+                }
+            }
+            return f.takeIf { it.exists() }?.path
         }
 
         private fun device(ctx: Context): FfiDevice {

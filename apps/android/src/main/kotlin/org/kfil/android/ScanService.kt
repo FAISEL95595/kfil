@@ -98,7 +98,7 @@ class ScanService : Service() {
         val b = NotificationCompat.Builder(this, App.CHANNEL)
             .setSmallIcon(R.drawable.ic_notify)
             .setContentTitle(L.appName + " · " + L.state(st.state))
-            .setContentText(L.phase(st.phase) + (if (st.total > 0u) " · ${st.done}/${st.total}" else "") + (st.etaS?.let { " · ${L.eta} ${Fmt.span(it)}" } ?: ""))
+            .setContentText(L.phase(st.phase) + (if (st.total > 0u) " · " + Fmt.iso("${st.done}/${st.total}") else "") + (st.etaS?.let { " · ${L.eta} ${Fmt.span(it)}" } ?: ""))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(open)

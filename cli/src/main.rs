@@ -77,7 +77,7 @@ fn main() -> Result<()> {
                 usage();
             }
             let eng = Engine::new(&db, host())?;
-            eng.start(RunConfig { rules, level, threads, group: gopt, model_path: model.clone() })?;
+            eng.start(RunConfig { rules, level, threads, group: gopt, model_path: model.clone(), similar_threshold: None })?;
             loop {
                 std::thread::sleep(Duration::from_millis(1000));
                 let s = eng.status();
@@ -126,7 +126,7 @@ fn main() -> Result<()> {
             println!("{}", serde_json::to_string(&b)?);
             if std::path::Path::new(&db).exists() {
                 let eng = Engine::new(&db, None)?;
-                let est = eng.estimate(&dev, &b, dev.cores)?;
+                let est = eng.estimate(&dev, &b, dev.cores, 0.05)?;
                 println!("{}", serde_json::to_string(&est)?);
                 println!("recommended {:?}", level::recommend(&est, &dev));
             }

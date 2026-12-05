@@ -5,7 +5,11 @@ import kotlin.math.abs
 import kotlin.math.roundToLong
 
 object Fmt {
-    fun bytes(b: Long): String {
+    fun iso(s: String): String = "\u2068$s\u2069"
+
+    fun bytes(b: Long): String = iso(rawBytes(b))
+
+    private fun rawBytes(b: Long): String {
         val a = abs(b).toDouble()
         val (v, u) = when {
             a >= 1e12 -> a / 1e12 to "TB"
@@ -17,7 +21,9 @@ object Fmt {
         return String.format(Locale.US, if (v >= 100 || u == "B") "%.0f %s" else "%.1f %s", v, u)
     }
 
-    fun time(seconds: Double): String {
+    fun time(seconds: Double): String = iso(rawTime(seconds))
+
+    private fun rawTime(seconds: Double): String {
         val s = seconds.roundToLong().coerceAtLeast(0)
         val h = s / 3600
         val m = (s % 3600) / 60
@@ -34,9 +40,11 @@ object Fmt {
         }
     }
 
-    fun pct(x: Double): String = String.format(Locale.US, "%.1f%%", x * 100)
+    fun pct(x: Double): String = iso(String.format(Locale.US, "%.1f%%", x * 100))
 
-    fun dims(w: Long?, h: Long?): String? = if (w != null && h != null && w > 0 && h > 0) "${w}×$h" else null
+    fun dims(w: Long?, h: Long?): String? = if (w != null && h != null && w > 0 && h > 0) iso("${w}×$h") else null
+
+    fun num(n: Number): String = iso(n.toString())
 
     fun name(path: String): String = path.substringAfterLast('/').substringAfterLast('\\')
 

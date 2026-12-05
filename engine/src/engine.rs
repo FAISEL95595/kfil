@@ -26,6 +26,8 @@ pub struct RunConfig {
     pub group: GroupOptions,
     #[serde(default)]
     pub model_path: Option<String>,
+    #[serde(default)]
+    pub similar_threshold: Option<f32>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -205,8 +207,8 @@ impl Engine {
         Store::open(&self.inner.db)?.inventory()
     }
 
-    pub fn estimate(&self, dev: &Device, bench: &Bench, threads: u32) -> Result<Vec<Estimate>> {
-        Ok(level::estimate(&self.inventory()?, dev, bench, threads))
+    pub fn estimate(&self, dev: &Device, bench: &Bench, threads: u32, embed_s_per_image: f64) -> Result<Vec<Estimate>> {
+        Ok(level::estimate(&self.inventory()?, dev, bench, threads, embed_s_per_image))
     }
 
     pub fn has_host(&self) -> bool {
@@ -299,6 +301,16 @@ fn run(inner: &Inner, cfg: &RunConfig, ctl: &Arc<Control>) -> Result<()> {
         } else {
             None
         };
+        if let (Some(_), Some(p)) = (&embedder, cfg.model_path.as_deref()) {
+            let id = model_id(p);
+            let mut st = store.lock();
+            if st.get_state("embed_model")?.as_deref() != Some(id.as_str()) {
+                st.conn.execute("DELETE FROM sig WHERE kind=?", [SIG_EMBED])?;
+                st.delete_rels(&[Rel::SimilarImage])?;
+                st.set_state("embed_model", &id)?;
+                st.commit()?;
+            }
+        }
         let mut todo = store.lock().todo_sig(&[Kind::Image], SIG_IMAGE, 2)?;
         if embedder.is_some() {
             let have: std::collections::HashSet<i64> = todo.iter().map(|f| f.id).collect();
@@ -432,7 +444,10 @@ fn run(inner: &Inner, cfg: &RunConfig, ctl: &Arc<Control>) -> Result<()> {
     if cfg.rules.images {
         matcher::match_images(&store, ctl, &prog)?;
         if level.embeddings() {
-            matcher::match_similar(&store, ctl, &prog)?;
+            if let Some(p) = cfg.model_path.as_deref() {
+                let t = cfg.similar_threshold.unwrap_or_else(|| crate::embed::ModelInfo::for_model(p).threshold);
+                matcher::match_similar(&store, ctl, &prog, t)?;
+            }
         }
     }
     if ctl.cancelled() {
@@ -466,4 +481,10 @@ fn run(inner: &Inner, cfg: &RunConfig, ctl: &Arc<Control>) -> Result<()> {
     }
     *inner.groups.lock() = groups;
     Ok(())
+}
+
+fn model_id(path: &str) -> String {
+    let size = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+    let q = crate::hashing::quick_hash(path, size).unwrap_or_default();
+    format!("{size}-{q}")
 }

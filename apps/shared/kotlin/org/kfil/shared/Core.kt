@@ -21,14 +21,13 @@ import uniffi.kfil_ffi.FfiStatus
 import uniffi.kfil_ffi.FfiSummary
 import uniffi.kfil_ffi.KfilEngine
 import uniffi.kfil_ffi.benchmark
+import uniffi.kfil_ffi.checkModel
 import uniffi.kfil_ffi.recommend
 import java.io.File
 
 data class GroupView(val group: FfiGroup, val selected: Set<Long>)
 
-const val MODEL_URL = "https://github.com/FAISEL95595/kfil/releases/download/models-v1/mobilenetv2-12.onnx"
-
-class Core(val dataDir: File, decoder: FfiDecoder?, ffmpegDir: String?) {
+class Core(val dataDir: File, decoder: FfiDecoder?, ffmpegDir: String?, builtinModel: () -> String?) {
     val engine: KfilEngine = KfilEngine(File(dataDir, "kfil.db").path, decoder, ffmpegDir)
     private val settingsFile = File(dataDir, "settings.properties")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -79,45 +78,73 @@ class Core(val dataDir: File, decoder: FfiDecoder?, ffmpegDir: String?) {
         else -> FfiLevel.NORMAL
     }
 
-    val modelFile = File(dataDir, "models/mobilenetv2-12.onnx")
-    private val _model = MutableStateFlow(if (modelFile.exists()) 1f else -1f)
-    val model: StateFlow<Float> = _model
+    val models = Models(dataDir, builtinModel)
+    private val _modelEntries = MutableStateFlow(models.entries())
+    val modelEntries: StateFlow<List<ModelEntry>> = _modelEntries
+    private val _modelProgress = MutableStateFlow<Map<String, Float>>(emptyMap())
+    val modelProgress: StateFlow<Map<String, Float>> = _modelProgress
+    private val _modelError = MutableStateFlow<String?>(null)
+    val modelError: StateFlow<String?> = _modelError
+    private val embedCost = mutableMapOf<String, Double>()
 
-    fun downloadModel() {
-        if (_model.value in 0f..0.999f) return
-        _model.value = 0f
+    private fun modelsChanged() {
+        _modelEntries.value = models.entries()
+    }
+
+    fun selectModel(id: String) {
+        updateSettings { it.copy(model = id, similarThreshold = 0f) }
+        estimate()
+    }
+
+    fun downloadAdvanced() {
+        if (_modelProgress.value.containsKey("dinov2")) return
+        _modelError.value = null
+        _modelProgress.value = _modelProgress.value + ("dinov2" to 0f)
         scope.launch(Dispatchers.IO) {
-            val ok = runCatching {
-                modelFile.parentFile?.mkdirs()
-                val tmp = File(modelFile.path + ".part")
-                val c = java.net.URL(MODEL_URL).openConnection() as java.net.HttpURLConnection
-                c.instanceFollowRedirects = true
-                c.connectTimeout = 20000
-                c.readTimeout = 30000
-                val total = c.contentLengthLong.takeIf { it > 0 } ?: 13964571L
-                c.inputStream.use { inp ->
-                    tmp.outputStream().use { out ->
-                        val buf = ByteArray(1 shl 16)
-                        var got = 0L
-                        while (true) {
-                            val n = inp.read(buf)
-                            if (n < 0) break
-                            out.write(buf, 0, n)
-                            got += n
-                            _model.value = (got.toFloat() / total).coerceAtMost(0.99f)
-                        }
-                    }
-                }
-                tmp.renameTo(modelFile)
-            }.getOrDefault(false)
-            _model.value = if (ok && modelFile.exists()) 1f else -1f
+            runCatching { models.downloadAdvanced { p -> _modelProgress.value = _modelProgress.value + ("dinov2" to p) } }
+                .onFailure { _modelError.value = it.message }
+                .onSuccess { selectModel("dinov2") }
+            _modelProgress.value = _modelProgress.value - "dinov2"
+            modelsChanged()
         }
+    }
+
+    fun importModel(name: String, input: java.io.InputStream) {
+        _modelError.value = null
+        scope.launch(Dispatchers.IO) {
+            models.importStream(name, input).onSuccess { selectModel(it) }.onFailure { _modelError.value = it.message }
+            modelsChanged()
+        }
+    }
+
+    fun importModelUrl(url: String) {
+        if (_modelProgress.value.containsKey("url")) return
+        _modelError.value = null
+        _modelProgress.value = _modelProgress.value + ("url" to 0f)
+        scope.launch(Dispatchers.IO) {
+            models.importUrl(url) { p -> _modelProgress.value = _modelProgress.value + ("url" to p) }.onSuccess { selectModel(it) }.onFailure { _modelError.value = it.message }
+            _modelProgress.value = _modelProgress.value - "url"
+            modelsChanged()
+        }
+    }
+
+    fun removeModel(id: String) {
+        models.remove(id)
+        if (_settings.value.model == id) selectModel("builtin")
+        modelsChanged()
+    }
+
+    private fun embedSeconds(): Double {
+        val p = models.pathFor(_settings.value.model) ?: return 0.0
+        return embedCost.getOrPut(p) { checkModel(p).let { if (it.ok) it.secondsPerImage else 0.05 } }
     }
 
     fun start() {
         val s = _settings.value
         val rules = FfiRules(s.roots, emptyList(), s.skipSystem, !s.hidden, s.skipSystem, 1uL, s.images, s.audio, s.video, s.other)
-        engine.start(rules, levelOf(s), s.threads.toUInt(), options(s), modelFile.path.takeIf { modelFile.exists() })
+        val lvl = levelOf(s)
+        val model = if (lvl == FfiLevel.FULL) models.pathFor(s.model) else null
+        engine.start(rules, lvl, s.threads.toUInt(), options(s), model, s.similarThreshold.takeIf { it > 0f })
         watch()
     }
 
@@ -215,7 +242,7 @@ class Core(val dataDir: File, decoder: FfiDecoder?, ffmpegDir: String?) {
             val b = bench ?: benchmark().also { bench = it }
             runCatching {
                 val threads = _settings.value.threads.takeIf { it > 0 } ?: device.cores.toInt()
-                val est = engine.estimate(device, b, threads.toUInt())
+                val est = engine.estimate(device, b, threads.toUInt(), embedSeconds())
                 _estimates.value = est
                 _recommended.value = recommend(est, device).name.lowercase().replaceFirstChar { it.uppercase() }
             }
