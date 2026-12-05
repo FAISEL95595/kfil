@@ -63,13 +63,15 @@ object Files {
 
     fun trashRequest(ctx: Context, uris: List<Uri>) = if (Build.VERSION.SDK_INT >= 30) runCatching { MediaStore.createTrashRequest(ctx.contentResolver, uris, true) }.getOrNull() else null
 
-    fun quarantine(path: String): Boolean {
+    fun quarantine(ctx: Context, batch: Long, path: String): Boolean {
         val f = File(path)
         if (!f.exists()) return true
         val q = File(Environment.getExternalStorageDirectory(), ".kfil-trash/" + SimpleDateFormat("yyyyMMdd").format(Date()))
         val t = File(q, path.removePrefix(Environment.getExternalStorageDirectory().path).trimStart('/'))
         t.parentFile?.mkdirs()
-        return f.renameTo(t) || runCatching { f.copyTo(t, true); f.delete() }.getOrDefault(false)
+        val ok = f.renameTo(t) || runCatching { f.copyTo(t, true); f.delete() }.getOrDefault(false)
+        if (ok) org.kfil.shared.Quarantine.record(ctx.filesDir, batch, path, t.path)
+        return ok
     }
 
     private val thumbs = object : LruCache<String, Bitmap>(48 * 1024 * 1024) {

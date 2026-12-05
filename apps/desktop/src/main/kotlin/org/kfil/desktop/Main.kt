@@ -257,6 +257,14 @@ fun SidePanel(core: Core, s: Settings, modifier: Modifier) {
             TextButton(onClick = { pickFolder()?.let { p -> core.updateSettings { it.copy(preferred = p) }; core.refresh() } }) { Text(L.addFolder) }
             if (s.preferred.isNotBlank()) TextButton(onClick = { core.updateSettings { it.copy(preferred = "") }; core.refresh() }) { Text(L.remove) }
         }
+        var q by remember { mutableStateOf(org.kfil.shared.Quarantine.stats(Platform.dataDir)) }
+        if (q.first > 0) {
+            SectionTitle(L.quarantine)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("${q.first} ${L.files} · ${Fmt.bytes(q.second)}", Modifier.weight(1f), fontSize = 13.sp)
+                TextButton(onClick = { org.kfil.shared.Quarantine.empty(Platform.dataDir); q = org.kfil.shared.Quarantine.stats(Platform.dataDir) }) { Text(L.emptyIt) }
+            }
+        }
         if (!core.engine.hasVideoDecoder()) {
             Text(L.noVideoDecoder, fontSize = 12.sp, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 12.dp))
         }
@@ -294,13 +302,25 @@ fun GroupList(core: Core, current: Long?, onPick: (Long) -> Unit, modifier: Modi
         val selCount = groups.sumOf { it.selected.size }
         var confirm by remember { mutableStateOf(false) }
         var result by remember { mutableStateOf<String?>(null) }
+        var undoBatch by remember { mutableStateOf<Long?>(null) }
         Text("${L.toDelete}: $selCount · ${Fmt.bytes(selBytes)}", Modifier.padding(top = 8.dp), fontWeight = FontWeight.Medium)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
             TextButton(onClick = { core.selectSuggested(false) }) { Text(L.clearAll) }
             TextButton(onClick = { core.selectSuggested(true) }) { Text(L.selectAll) }
             Button(onClick = { confirm = true }, enabled = selCount > 0) { Text(L.deleteSelected) }
         }
-        result?.let { Text(it, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary) }
+        result?.let {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(it, Modifier.weight(1f), fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
+                undoBatch?.let { b ->
+                    TextButton(onClick = {
+                        val n = org.kfil.shared.Quarantine.restore(Platform.dataDir, b)
+                        undoBatch = null
+                        result = "${L.restored}: $n · ${L.rescanHint}"
+                    }) { Text(L.undo) }
+                }
+            }
+        }
         if (confirm) {
             AlertDialog(
                 onDismissRequest = { confirm = false },
@@ -310,8 +330,10 @@ fun GroupList(core: Core, current: Long?, onPick: (Long) -> Unit, modifier: Modi
                     TextButton(onClick = {
                         confirm = false
                         val paths = core.selectedPaths()
-                        val ok = paths.filter { Platform.trash(it.second) }.map { it.first }
+                        val batch = System.currentTimeMillis()
+                        val ok = paths.filter { Platform.trash(it.second, batch) }.map { it.first }
                         core.removed(ok)
+                        undoBatch = if (org.kfil.shared.Quarantine.lastBatch(Platform.dataDir) == batch) batch else null
                         result = "${L.moved}: ${ok.size}" + if (ok.size < paths.size) " · ${L.failed}: ${paths.size - ok.size}" else ""
                     }) { Text(L.yes) }
                 },

@@ -119,4 +119,9 @@ object L {
     fun matchText(len: String, a: String, b: String) = t("תואם $len: מ-$a ומ-$b", "Matches $len: from $a and from $b")
     fun speedText(pct: String) = t("מהירות שונה ב-$pct", "Speed differs by $pct")
     val rotated get() = t("מסובב או הפוך", "Rotated or flipped")
+    val undo get() = t("שחזר", "Restore")
+    val restored get() = t("שוחזרו", "Restored")
+    val quarantine get() = t("תיקיית הסגר", "Quarantine folder")
+    val emptyIt get() = t("רוקן", "Empty")
+    val rescanHint get() = t("סרוק שוב כדי לראות אותם", "Scan again to see them")
 }

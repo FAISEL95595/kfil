@@ -269,6 +269,7 @@ fun ResultsScreen(core: Core, openGroup: (Long) -> Unit) {
     var confirm by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<String?>(null) }
     var pending by remember { mutableStateOf<List<Long>>(emptyList()) }
+    var undoBatch by remember { mutableStateOf<Long?>(null) }
     val trash = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r ->
         if (r.resultCode == Activity.RESULT_OK) {
             core.removed(pending)
@@ -295,7 +296,18 @@ fun ResultsScreen(core: Core, openGroup: (Long) -> Unit) {
         }
         val selCount = groups.sumOf { it.selected.size }
         val selBytes = groups.sumOf { gv -> gv.group.members.filter { it.id in gv.selected }.sumOf { it.size } }
-        result?.let { Text(it, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary) }
+        result?.let {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(it, Modifier.weight(1f), fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
+                undoBatch?.let { b ->
+                    TextButton(onClick = {
+                        val n = org.kfil.shared.Quarantine.restore(ctx.filesDir, b)
+                        undoBatch = null
+                        result = "${L.restored}: $n · ${L.rescanHint}"
+                    }) { Text(L.undo) }
+                }
+            }
+        }
         Text("${L.toDelete}: $selCount · ${Fmt.bytes(selBytes)}", fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 6.dp))
         Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
             TextButton(onClick = { core.selectSuggested(selCount == 0) }) { Text(if (selCount == 0) L.selectAll else L.clearAll) }
@@ -312,17 +324,19 @@ fun ResultsScreen(core: Core, openGroup: (Long) -> Unit) {
                     val sel = core.selectedPaths()
                     val media = sel.mapNotNull { (id, p) -> Files.mediaUri(ctx, p)?.let { Triple(id, p, it) } }
                     val rest = sel.filter { s -> media.none { it.first == s.first } }
-                    val moved = rest.filter { Files.quarantine(it.second) }.map { it.first }
+                    val batch = System.currentTimeMillis()
+                    val moved = rest.filter { Files.quarantine(ctx, batch, it.second) }.map { it.first }
                     core.removed(moved)
                     val req = if (media.isNotEmpty()) Files.trashRequest(ctx, media.map { it.third }) else null
                     if (req != null) {
                         pending = media.map { it.first }
                         trash.launch(IntentSenderRequest.Builder(req.intentSender).build())
                     } else {
-                        val ok = media.filter { Files.quarantine(it.second) }.map { it.first }
+                        val ok = media.filter { Files.quarantine(ctx, batch, it.second) }.map { it.first }
                         core.removed(ok)
                         result = "${L.moved}: ${moved.size + ok.size}"
                     }
+                    if (moved.isNotEmpty()) undoBatch = batch
                 }) { Text(L.yes) }
             },
             dismissButton = { TextButton(onClick = { confirm = false }) { Text(L.no) } },
@@ -429,6 +443,14 @@ fun SettingsScreen(core: Core) {
                 core.updateSettings { it.copy(threads = n) }
                 core.setThreads(n)
             }, valueRange = 1f..cores.toFloat(), steps = (cores - 2).coerceAtLeast(0))
+        }
+        val ctx = LocalContext.current
+        var q by remember { mutableStateOf(org.kfil.shared.Quarantine.stats(ctx.filesDir)) }
+        if (q.first > 0) Section(L.quarantine) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("${q.first} ${L.files} · ${Fmt.bytes(q.second)}", Modifier.weight(1f))
+                TextButton(onClick = { org.kfil.shared.Quarantine.empty(ctx.filesDir); q = org.kfil.shared.Quarantine.stats(ctx.filesDir) }) { Text(L.emptyIt) }
+            }
         }
         Section(L.preferred) {
             Text(s.preferred.ifBlank { L.none }, fontSize = 13.sp)

@@ -50,7 +50,7 @@ object Platform {
         }
     }
 
-    fun trash(path: String): Boolean {
+    fun trash(path: String, batch: Long): Boolean {
         val f = File(path)
         if (!f.exists()) return true
         val d = runCatching { Desktop.getDesktop() }.getOrNull()
@@ -60,7 +60,9 @@ object Platform {
         val q = File(dataDir, "quarantine/" + SimpleDateFormat("yyyyMMdd").format(Date()))
         val target = File(q, path.replace(':', '_').trimStart('/', '\\'))
         target.parentFile.mkdirs()
-        return f.renameTo(target) || runCatching { f.copyTo(target, overwrite = true); f.delete() }.getOrDefault(false)
+        val ok = f.renameTo(target) || runCatching { f.copyTo(target, overwrite = true); f.delete() }.getOrDefault(false)
+        if (ok) org.kfil.shared.Quarantine.record(dataDir, batch, path, target.path)
+        return ok
     }
 
     fun key(path: String): String {
