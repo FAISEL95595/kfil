@@ -821,6 +821,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_kfil_ffi_checksum_method_kfilengine_resume(
     ): Int
+    external fun uniffi_kfil_ffi_checksum_method_kfilengine_segment_map(
+    ): Int
     external fun uniffi_kfil_ffi_checksum_method_kfilengine_set_threads(
     ): Int
     external fun uniffi_kfil_ffi_checksum_method_kfilengine_start(
@@ -891,6 +893,8 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_kfil_ffi_fn_method_kfilengine_resume(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_kfil_ffi_fn_method_kfilengine_segment_map(`ptr`: Long,`a`: Long,`b`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_kfil_ffi_fn_method_kfilengine_set_threads(`ptr`: Long,`n`: Int,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_kfil_ffi_fn_method_kfilengine_start(`ptr`: Long,`rules`: RustBuffer.ByValue,`level`: RustBuffer.ByValue,`threads`: Int,`options`: RustBuffer.ByValue,`modelPath`: RustBuffer.ByValue,`similarThreshold`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1076,6 +1080,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_kfil_ffi_checksum_method_kfilengine_resume() and 0xFFFF) != 57299) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_kfil_ffi_checksum_method_kfilengine_segment_map() and 0xFFFF) != 65465) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_kfil_ffi_checksum_method_kfilengine_set_threads() and 0xFFFF) != 762) {
@@ -2102,6 +2109,8 @@ public interface KfilEngineInterface {
     
     fun `resume`()
     
+    fun `segmentMap`(`a`: kotlin.Long, `b`: kotlin.Long): FfiSegMap?
+    
     fun `setThreads`(`n`: kotlin.UInt)
     
     fun `start`(`rules`: FfiRules, `level`: FfiLevel, `threads`: kotlin.UInt, `options`: FfiGroupOptions, `modelPath`: kotlin.String?, `similarThreshold`: kotlin.Float?)
@@ -2338,6 +2347,22 @@ open class KfilEngine: Disposable, AutoCloseable, KfilEngineInterface
 }
     }
     
+    
+
+    
+    @Throws(KfilException::class)override fun `segmentMap`(`a`: kotlin.Long, `b`: kotlin.Long): FfiSegMap? {
+            return FfiConverterOptionalTypeFfiSegMap.lift(
+    callWithHandle {
+    uniffiRustCallWithError(KfilException) { _status ->
+    UniffiLib.uniffi_kfil_ffi_fn_method_kfilengine_segment_map(
+        it,
+        
+        FfiConverterLong.lower(`a`),
+        FfiConverterLong.lower(`b`),_status)
+}
+    }
+    )
+    }
     
 
     override fun `setThreads`(`n`: kotlin.UInt)
@@ -2777,6 +2802,8 @@ public object FfiConverterTypeFfiGroup: FfiConverterRustBuffer<FfiGroup> {
 
 
 data class FfiGroupOptions (
+    var `roots`: List<kotlin.String>
+    , 
     var `preferred`: List<kotlin.String>
     , 
     var `includePartial`: kotlin.Boolean
@@ -2799,18 +2826,21 @@ public object FfiConverterTypeFfiGroupOptions: FfiConverterRustBuffer<FfiGroupOp
     override fun read(buf: ByteBuffer): FfiGroupOptions {
         return FfiGroupOptions(
             FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterBoolean.read(buf),
         )
     }
 
     override fun allocationSize(value: FfiGroupOptions) = (
+            FfiConverterSequenceString.allocationSize(value.`roots`) +
             FfiConverterSequenceString.allocationSize(value.`preferred`) +
             FfiConverterBoolean.allocationSize(value.`includePartial`) +
             FfiConverterBoolean.allocationSize(value.`includeSimilar`)
     )
 
     override fun write(value: FfiGroupOptions, buf: ByteBuffer) {
+            FfiConverterSequenceString.write(value.`roots`, buf)
             FfiConverterSequenceString.write(value.`preferred`, buf)
             FfiConverterBoolean.write(value.`includePartial`, buf)
             FfiConverterBoolean.write(value.`includeSimilar`, buf)
@@ -3106,6 +3136,107 @@ public object FfiConverterTypeFfiRules: FfiConverterRustBuffer<FfiRules> {
             FfiConverterBoolean.write(value.`audio`, buf)
             FfiConverterBoolean.write(value.`video`, buf)
             FfiConverterBoolean.write(value.`other`, buf)
+    }
+}
+
+
+
+data class FfiSeg (
+    var `a0`: kotlin.Double
+    , 
+    var `a1`: kotlin.Double
+    , 
+    var `b0`: kotlin.Double
+    , 
+    var `b1`: kotlin.Double
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiSeg: FfiConverterRustBuffer<FfiSeg> {
+    override fun read(buf: ByteBuffer): FfiSeg {
+        return FfiSeg(
+            FfiConverterDouble.read(buf),
+            FfiConverterDouble.read(buf),
+            FfiConverterDouble.read(buf),
+            FfiConverterDouble.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiSeg) = (
+            FfiConverterDouble.allocationSize(value.`a0`) +
+            FfiConverterDouble.allocationSize(value.`a1`) +
+            FfiConverterDouble.allocationSize(value.`b0`) +
+            FfiConverterDouble.allocationSize(value.`b1`)
+    )
+
+    override fun write(value: FfiSeg, buf: ByteBuffer) {
+            FfiConverterDouble.write(value.`a0`, buf)
+            FfiConverterDouble.write(value.`a1`, buf)
+            FfiConverterDouble.write(value.`b0`, buf)
+            FfiConverterDouble.write(value.`b1`, buf)
+    }
+}
+
+
+
+data class FfiSegMap (
+    var `speed`: kotlin.Double
+    , 
+    var `segs`: List<FfiSeg>
+    , 
+    var `aLen`: kotlin.Double
+    , 
+    var `bLen`: kotlin.Double
+    , 
+    var `source`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiSegMap: FfiConverterRustBuffer<FfiSegMap> {
+    override fun read(buf: ByteBuffer): FfiSegMap {
+        return FfiSegMap(
+            FfiConverterDouble.read(buf),
+            FfiConverterSequenceTypeFfiSeg.read(buf),
+            FfiConverterDouble.read(buf),
+            FfiConverterDouble.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiSegMap) = (
+            FfiConverterDouble.allocationSize(value.`speed`) +
+            FfiConverterSequenceTypeFfiSeg.allocationSize(value.`segs`) +
+            FfiConverterDouble.allocationSize(value.`aLen`) +
+            FfiConverterDouble.allocationSize(value.`bLen`) +
+            FfiConverterString.allocationSize(value.`source`)
+    )
+
+    override fun write(value: FfiSegMap, buf: ByteBuffer) {
+            FfiConverterDouble.write(value.`speed`, buf)
+            FfiConverterSequenceTypeFfiSeg.write(value.`segs`, buf)
+            FfiConverterDouble.write(value.`aLen`, buf)
+            FfiConverterDouble.write(value.`bLen`, buf)
+            FfiConverterString.write(value.`source`, buf)
     }
 }
 
@@ -3656,6 +3787,38 @@ public object FfiConverterOptionalTypeFfiGray: FfiConverterRustBuffer<FfiGray?> 
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeFfiSegMap: FfiConverterRustBuffer<FfiSegMap?> {
+    override fun read(buf: ByteBuffer): FfiSegMap? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeFfiSegMap.read(buf)
+    }
+
+    override fun allocationSize(value: FfiSegMap?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeFfiSegMap.allocationSize(value)
+        }
+    }
+
+    override fun write(value: FfiSegMap?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeFfiSegMap.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceLong: FfiConverterRustBuffer<List<kotlin.Long>> {
     override fun read(buf: ByteBuffer): List<kotlin.Long> {
         val len = buf.getInt()
@@ -3814,6 +3977,34 @@ public object FfiConverterSequenceTypeFfiMember: FfiConverterRustBuffer<List<Ffi
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeFfiMember.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeFfiSeg: FfiConverterRustBuffer<List<FfiSeg>> {
+    override fun read(buf: ByteBuffer): List<FfiSeg> {
+        val len = buf.getInt()
+        return List<FfiSeg>(len) {
+            FfiConverterTypeFfiSeg.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FfiSeg>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFfiSeg.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FfiSeg>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFfiSeg.write(it, buf)
         }
     }
 } fun `benchmark`(): FfiBench {

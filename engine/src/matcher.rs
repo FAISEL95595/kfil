@@ -132,6 +132,19 @@ pub fn match_images(store: &Mutex<Store>, ctl: &Control, prog: &Progress) -> Res
     Ok(found)
 }
 
+fn with_segments(a: &[u64], b: &[u64], p: &AlignParams, r: Aligned) -> Aligned {
+    let map = crate::align::segments(a, b, p, r.speed);
+    let total = (map.shared() * p.fps).round() as usize;
+    if total <= r.run || map.segs.is_empty() {
+        return r;
+    }
+    let mut out = r;
+    out.run = total;
+    out.a_start = (map.segs[0].a0 * p.fps).round() as usize;
+    out.b_start = (map.segs[0].b0 * p.fps).round() as usize;
+    out
+}
+
 pub fn classify_audio(r: &Aligned, fps: f64) -> Option<Rel> {
     if r.cov_short() >= 0.8 {
         return Some(if r.cov_long() >= 0.6 { Rel::SameAudio } else { Rel::ContainedAudio });
@@ -231,7 +244,7 @@ pub fn match_audio(store: &Mutex<Store>, ctl: &Control, level: Level, prog: &Pro
         let (ida, va) = &main[a];
         let (idb, vb) = &main[b];
         let r = match fastv {
-            None => align_speed(va, vb, &p, 0.94, 1.06),
+            None => with_segments(va, vb, &p, align_speed(va, vb, &p, 0.94, 1.06)),
             Some((o, fi)) => {
                 let fseq = &fast.iter().find(|(id, _)| *id == main[o].0).map(|(_, l)| &l[fi]);
                 match fseq {

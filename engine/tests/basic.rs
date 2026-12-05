@@ -112,3 +112,18 @@ fn group_ids_unique_with_shared_partials() {
     assert_eq!(n, 3);
     assert_eq!(ids.len(), 3);
 }
+
+#[test]
+fn segments_find_different_middle() {
+    use kfil_engine::align::segments;
+    let a = song(30, 1700);
+    let mut b = a[..560].to_vec();
+    b.extend(song(31, 240));
+    b.extend_from_slice(&a[800..]);
+    let b = noisy(&b, 32, 2);
+    let m = segments(&a, &b, &AlignParams::audio(), 1.0);
+    assert_eq!(m.segs.len(), 2, "{m:?}");
+    let fps = kfil_engine::audio::FPS;
+    assert!((m.segs[0].a1 - 560.0 / fps).abs() < 2.5, "{m:?}");
+    assert!((m.segs[1].a0 - 800.0 / fps).abs() < 2.5, "{m:?}");
+}

@@ -39,6 +39,8 @@ pub struct Group {
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct GroupOptions {
+    #[serde(default)]
+    pub roots: Vec<String>,
     pub preferred: Vec<String>,
     pub include_partial: bool,
     pub include_similar: bool,
@@ -116,7 +118,29 @@ pub fn build(store: &Store, opt: &GroupOptions) -> Result<Vec<Group>> {
     if opt.include_similar {
         rels.push(Rel::SimilarImage);
     }
-    let rows = store.matches_of(&rels)?;
+    let under = |p: &str| -> bool {
+        opt.roots.is_empty()
+            || opt.roots.iter().any(|r| {
+                let r = r.trim_end_matches(['/', '\\']);
+                p == r || (p.starts_with(r) && matches!(p.as_bytes().get(r.len()), Some(b'/') | Some(b'\\')))
+            })
+    };
+    let mut keep_ids = std::collections::HashSet::new();
+    if !opt.roots.is_empty() {
+        let mut st = store.conn.prepare("SELECT id, path FROM files WHERE gone=0")?;
+        let rows = st.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?;
+        for r in rows {
+            let (id, path) = r?;
+            if under(&path) {
+                keep_ids.insert(id);
+            }
+        }
+    }
+    let rows: Vec<_> = store
+        .matches_of(&rels)?
+        .into_iter()
+        .filter(|(a, b, _, _, _)| opt.roots.is_empty() || (keep_ids.contains(a) && keep_ids.contains(b)))
+        .collect();
     let merging = |r: Rel| r.strong() || r == Rel::SimilarImage || r == Rel::CroppedImage;
     let mut parent: HashMap<i64, i64> = HashMap::new();
     for (a, b, _, _, _) in &rows {

@@ -71,6 +71,7 @@ dependencies {
     implementation(libs.activity.compose)
     implementation(libs.work.runtime)
     implementation(libs.lifecycle.compose)
+    implementation(libs.media3.exoplayer)
     implementation(libs.coroutines.android)
     implementation("${libs.jna.get().module}:${libs.versions.jna.get()}@aar")
 }

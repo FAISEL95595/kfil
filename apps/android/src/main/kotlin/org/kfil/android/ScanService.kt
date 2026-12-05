@@ -46,6 +46,7 @@ class ScanService : Service() {
             ACTION_RESUME -> { autoPaused = false; core.resume() }
             ACTION_STOP -> { core.cancel(); finish(); return START_NOT_STICKY }
             else -> {
+                (getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager).cancel(NOTIFY_ID + 2)
                 if (!core.running()) runCatching { core.start() }.onFailure {
                     android.util.Log.e("kfil", "start failed", it)
                     finish()
@@ -82,7 +83,7 @@ class ScanService : Service() {
             nm.notify(NOTIFY_ID, notification())
             if (st.state != "running" && st.state != "paused") {
                 if (st.state == "done") core.refresh()
-                finish()
+                finish(st)
                 return
             }
             delay(1000)
@@ -161,7 +162,7 @@ class ScanService : Service() {
         finish()
     }
 
-    private fun finish() {
+    private fun finish(final: uniffi.kfil_ffi.FfiStatus? = null) {
         runCatching { unregisterReceiver(battery) }
         if (Build.VERSION.SDK_INT >= 29) (thermal as? PowerManager.OnThermalStatusChangedListener)?.let {
             (getSystemService(Context.POWER_SERVICE) as PowerManager).removeThermalStatusListener(it)
@@ -169,7 +170,23 @@ class ScanService : Service() {
         thermal = null
         wake?.let { if (it.isHeld) it.release() }
         wake = null
-        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_DETACH)
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+        nm.cancel(NOTIFY_ID)
+        if (final != null && (final.state == "done" || final.state == "error")) {
+            val open = PendingIntent.getActivity(this, 5, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+            val text = if (final.state == "done") "${final.groups} ${L.groups} · ${L.reclaim} ${Fmt.bytes(final.reclaim)}" else (final.error ?: "")
+            nm.notify(
+                NOTIFY_ID + 2,
+                NotificationCompat.Builder(this, App.CHANNEL)
+                    .setSmallIcon(R.drawable.ic_notify)
+                    .setContentTitle(L.appName + " · " + L.state(final.state))
+                    .setContentText(text)
+                    .setAutoCancel(true)
+                    .setContentIntent(open)
+                    .build(),
+            )
+        }
         stopSelf()
     }
 

@@ -57,8 +57,10 @@ class Core(val dataDir: File, decoder: FfiDecoder?, ffmpegDir: String?, builtinM
     }
 
     fun updateSettings(f: (Settings) -> Settings) {
-        val s = f(_settings.value)
+        val old = _settings.value
+        val s = f(old)
         _settings.value = s
+        if (old.roots != s.roots && _summary.value != null) refresh()
         applyLanguage(s)
         scope.launch { s.save(settingsFile) }
     }
@@ -70,7 +72,7 @@ class Core(val dataDir: File, decoder: FfiDecoder?, ffmpegDir: String?, builtinM
         }
     }
 
-    fun options(s: Settings = _settings.value) = FfiGroupOptions(listOfNotNull(s.preferred.ifBlank { null }), s.partial, s.similar)
+    fun options(s: Settings = _settings.value) = FfiGroupOptions(s.roots, listOfNotNull(s.preferred.ifBlank { null }), s.partial, s.similar)
 
     fun levelOf(s: Settings): FfiLevel = when (s.level.ifBlank { _recommended.value ?: "Normal" }) {
         "Basic" -> FfiLevel.BASIC

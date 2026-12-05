@@ -63,6 +63,7 @@ pub struct FfiRules {
 
 #[derive(Clone, Debug, uniffi::Record)]
 pub struct FfiGroupOptions {
+    pub roots: Vec<String>,
     pub preferred: Vec<String>,
     pub include_partial: bool,
     pub include_similar: bool,
@@ -304,7 +305,7 @@ fn conv_group(g: &Group) -> FfiGroup {
 }
 
 fn opts(o: &FfiGroupOptions) -> GroupOptions {
-    GroupOptions { preferred: o.preferred.clone(), include_partial: o.include_partial, include_similar: o.include_similar }
+    GroupOptions { roots: o.roots.clone(), preferred: o.preferred.clone(), include_partial: o.include_partial, include_similar: o.include_similar }
 }
 
 #[derive(uniffi::Object)]
@@ -418,6 +419,16 @@ impl KfilEngine {
         Ok(())
     }
 
+    pub fn segment_map(&self, a: i64, b: i64) -> Result<Option<FfiSegMap>, KfilError> {
+        Ok(self.eng.segment_map(a, b)?.map(|(m, src)| FfiSegMap {
+            speed: m.speed,
+            segs: m.segs.iter().map(|x| FfiSeg { a0: x.a0, a1: x.a1, b0: x.b0, b1: x.b1 }).collect(),
+            a_len: m.a_len,
+            b_len: m.b_len,
+            source: src.to_string(),
+        }))
+    }
+
     pub fn estimate(&self, device: FfiDevice, bench: FfiBench, threads: u32, embed_s_per_image: f64) -> Result<Vec<FfiEstimate>, KfilError> {
         let d = to_device(&device);
         let b = Bench { audio_s_per_min: bench.audio_s_per_min, image_s_per_mp: bench.image_s_per_mp };
@@ -439,6 +450,23 @@ pub fn benchmark() -> FfiBench {
 pub fn recommend(estimates: Vec<FfiEstimate>, device: FfiDevice) -> FfiLevel {
     let est: Vec<level::Estimate> = estimates.into_iter().map(|e| level::Estimate { level: e.level.into(), seconds: e.seconds }).collect();
     level::recommend(&est, &to_device(&device)).into()
+}
+
+#[derive(Clone, Debug, uniffi::Record)]
+pub struct FfiSeg {
+    pub a0: f64,
+    pub a1: f64,
+    pub b0: f64,
+    pub b1: f64,
+}
+
+#[derive(Clone, Debug, uniffi::Record)]
+pub struct FfiSegMap {
+    pub speed: f64,
+    pub segs: Vec<FfiSeg>,
+    pub a_len: f64,
+    pub b_len: f64,
+    pub source: String,
 }
 
 #[derive(Clone, Debug, uniffi::Record)]

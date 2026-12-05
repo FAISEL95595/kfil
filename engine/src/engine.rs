@@ -211,6 +211,44 @@ impl Engine {
         Ok(level::estimate(&self.inventory()?, dev, bench, threads, embed_s_per_image))
     }
 
+    pub fn segment_map(&self, a: i64, b: i64) -> Result<Option<(crate::align::SegMap, &'static str)>> {
+        use crate::align::{align_speed, segments, AlignParams};
+        let st = Store::open(&self.inner.db)?;
+        let dur = |id: i64| st.meta(id).ok().and_then(|m| m.2);
+        if let (Some(x), Some(y)) = (st.sig_of(a, SIG_AUDIO)?, st.sig_of(b, SIG_AUDIO)?) {
+            let va: Vec<u64> = audio::from_bytes(&x).into_iter().map(|v| v as u64).collect();
+            let vb: Vec<u64> = audio::from_bytes(&y).into_iter().map(|v| v as u64).collect();
+            let p = AlignParams::audio();
+            let speed = align_speed(&va, &vb, &p, 0.94, 1.06).speed;
+            let mut m = segments(&va, &vb, &p, speed);
+            if let Some(d) = dur(a) {
+                m.a_len = d;
+            }
+            if let Some(d) = dur(b) {
+                m.b_len = d;
+            }
+            m.snap_edges(4.0);
+            return Ok(Some((m, "audio")));
+        }
+        if let (Some(x), Some(y)) = (st.sig_of(a, SIG_VIDEO)?, st.sig_of(b, SIG_VIDEO)?) {
+            if let (Some(va), Some(vb)) = (video::VideoSig::from_bytes(&x), video::VideoSig::from_bytes(&y)) {
+                if (va.step - vb.step).abs() < 1e-6 {
+                    let p = AlignParams::video(va.step);
+                    let mut m = segments(&va.frames, &vb.frames, &p, 1.0);
+                    if va.duration > 0.0 {
+                        m.a_len = va.duration;
+                    }
+                    if vb.duration > 0.0 {
+                        m.b_len = vb.duration;
+                    }
+                    m.snap_edges(2.0 * va.step.max(1.0));
+                    return Ok(Some((m, "video")));
+                }
+            }
+        }
+        Ok(None)
+    }
+
     pub fn has_host(&self) -> bool {
         self.inner.host.is_some()
     }

@@ -39,6 +39,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -366,20 +367,27 @@ fun GroupDetail(core: Core, current: Long?, modifier: Modifier) {
     Column(modifier.padding(12.dp)) {
         if (gv == null) return@Column
         val g = gv.group
+        val session = remember(g.id) { org.kfil.shared.CompareSession(core.engine, g, FfmpegPlayer()) }
+        DisposableEffect(session) { onDispose { session.close() } }
         Text(L.rel(g.top) + " · " + g.members.size, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+        if (session.usable) org.kfil.shared.CompareControls(session)
         Spacer(Modifier.height(8.dp))
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(Links.ordered(g), key = { it.id }) { m ->
-                MemberCard(m, m.id in gv.selected, if (m.keep) null else Links.forMember(g, m)?.let { Links.describe(it, m, g) }, { core.toggle(g.id, m.id) })
+                MemberCard(m, m.id in gv.selected, if (m.keep) null else Links.forMember(g, m)?.let { Links.describe(it, m, g) }, { core.toggle(g.id, m.id) }) {
+                    val index = session.members.indexOfFirst { it.id == m.id }
+                    if (session.usable && index >= 0) org.kfil.shared.MemberPlayback(session, m, index)
+                }
             }
         }
     }
 }
 
 @Composable
-fun MemberCard(m: FfiMember, selected: Boolean, relation: String?, onToggle: () -> Unit) {
+fun MemberCard(m: FfiMember, selected: Boolean, relation: String?, onToggle: () -> Unit, extra: @Composable () -> Unit = {}) {
     val border = if (selected) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant
-    Row(Modifier.fillMaxWidth().border(1.dp, border, RoundedCornerShape(10.dp)).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxWidth().border(1.dp, border, RoundedCornerShape(10.dp)).padding(10.dp)) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         val thumb by produceState<ImageBitmap?>(null, m.path) { value = withContext(Dispatchers.IO) { Thumbs.load(m.path, m.kind, m.duration) } }
         Box(Modifier.size(120.dp, 90.dp).clip(RoundedCornerShape(6.dp)).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
             val t = thumb
@@ -402,6 +410,8 @@ fun MemberCard(m: FfiMember, selected: Boolean, relation: String?, onToggle: () 
             Checkbox(checked = selected, onCheckedChange = { onToggle() })
             Text(if (selected) L.toDelete else L.keep, fontSize = 12.sp, color = if (selected) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
         }
+    }
+    extra()
     }
 }
 

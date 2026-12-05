@@ -255,3 +255,184 @@ pub fn align_speed(a: &[u64], b: &[u64], p: &AlignParams, lo: f64, hi: f64) -> A
     }
     best.unwrap_or_default()
 }
+
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
+pub struct Seg {
+    pub a0: f64,
+    pub a1: f64,
+    pub b0: f64,
+    pub b1: f64,
+}
+
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
+pub struct SegMap {
+    pub speed: f64,
+    pub segs: Vec<Seg>,
+    pub a_len: f64,
+    pub b_len: f64,
+}
+
+impl SegMap {
+    pub fn snap_edges(&mut self, slack: f64) {
+        if let Some(f) = self.segs.first_mut() {
+            let d = f.a0.min(f.b0);
+            if d > 0.0 && d < slack {
+                f.a0 -= d;
+                f.b0 -= d;
+            }
+        }
+        let (al, bl) = (self.a_len, self.b_len);
+        if let Some(l) = self.segs.last_mut() {
+            let d = (al - l.a1).min(bl - l.b1);
+            if d > 0.0 && d < slack {
+                l.a1 += d;
+                l.b1 += d;
+            }
+        }
+    }
+
+    pub fn shared(&self) -> f64 {
+        self.segs.iter().map(|s| s.a1 - s.a0).sum()
+    }
+}
+
+fn errs_at(a: &[u64], b: &[u64], lag: i64, bits: f32) -> (usize, usize, Vec<f32>) {
+    let i0 = lag.max(0) as usize;
+    let j0 = (-lag).max(0) as usize;
+    let m = a.len().saturating_sub(i0).min(b.len().saturating_sub(j0));
+    let e = (0..m)
+        .map(|k| {
+            let x = a[i0 + k];
+            let y = b[j0 + k];
+            if x == FLAT && y == FLAT {
+                0.15
+            } else if x == FLAT || y == FLAT {
+                0.5
+            } else {
+                (x ^ y).count_ones() as f32 / bits
+            }
+        })
+        .collect();
+    (i0, j0, e)
+}
+
+pub fn runs_at(a: &[u64], b: &[u64], lag: i64, p: &AlignParams, min_len: usize) -> Vec<(usize, usize, usize)> {
+    let (i0, j0, err) = errs_at(a, b, lag, p.bits as f32);
+    let m = err.len();
+    if m == 0 {
+        return Vec::new();
+    }
+    let win = ((p.win_s * p.fps).round() as usize).max(1);
+    let mut pre = vec![0f64; m + 1];
+    for k in 0..m {
+        pre[k + 1] = pre[k] + err[k] as f64;
+    }
+    let h1 = (win - 1) / 2;
+    let h2 = win - 1 - h1;
+    let max_gap = (p.gap_s * p.fps).round() as usize;
+    let mut out = Vec::new();
+    let mut start: Option<usize> = None;
+    let mut last_good = 0usize;
+    let mut gap = 0usize;
+    let close = |s: usize, e: usize, out: &mut Vec<(usize, usize, usize)>| {
+        if e + 1 - s >= min_len {
+            out.push((i0 + s, i0 + e + 1, j0 + s));
+        }
+    };
+    for k in 0..m {
+        let lo = k.saturating_sub(h1);
+        let hi = (k + h2 + 1).min(m);
+        let sm = (pre[hi] - pre[lo]) / (hi - lo) as f64;
+        if (sm as f32) < p.thr {
+            if start.is_none() {
+                start = Some(k);
+            }
+            last_good = k;
+            gap = 0;
+        } else if let Some(s) = start {
+            gap += 1;
+            if gap > max_gap {
+                close(s, last_good, &mut out);
+                start = None;
+                gap = 0;
+            }
+        }
+    }
+    if let Some(s) = start {
+        close(s, last_good, &mut out);
+    }
+    out
+}
+
+pub fn segments(a: &[u64], b: &[u64], p: &AlignParams, speed: f64) -> SegMap {
+    let fps = p.fps;
+    let mut map = SegMap { speed, segs: Vec::new(), a_len: a.len() as f64 / fps, b_len: b.len() as f64 / fps };
+    if a.is_empty() || b.is_empty() {
+        return map;
+    }
+    let bs = if (speed - 1.0).abs() < 1e-9 { b.to_vec() } else { stretch(b, speed) };
+    let mut planner = RealFftPlanner::<f32>::new();
+    let n = (a.len() + bs.len()).next_power_of_two();
+    let sa = spectra(&mut planner, a, p.bits, n);
+    let sb = spectra(&mut planner, &bs, p.bits, n);
+    let mo = ((p.min_overlap_s * fps) as usize).min(a.len()).min(bs.len()).max(1);
+    let lags = pick_lags(correlate(&mut planner, &sa, &sb, a.len(), bs.len(), mo), 12, (2.0 * fps) as i64);
+    let sp = AlignParams { win_s: (p.win_s / 2.0).max(1.0 / fps), ..p.clone() };
+    let min_len = ((3.0 * fps).round() as usize).max(2);
+    let mut cand: Vec<(usize, usize, usize)> = Vec::new();
+    for lag in lags {
+        cand.extend(runs_at(a, &bs, lag, &sp, min_len));
+    }
+    cand.sort_by_key(|c| (c.0, c.2));
+    let tol = (1.0 * fps) as usize;
+    let k = cand.len();
+    let mut dp = vec![0usize; k];
+    let mut prev = vec![usize::MAX; k];
+    for i in 0..k {
+        let (a0, a1, b0) = cand[i];
+        dp[i] = a1 - a0;
+        for j in 0..i {
+            let (pa0, pa1, pb0) = cand[j];
+            let pb1 = pb0 + (pa1 - pa0);
+            if pa1 <= a0 + tol && pb1 <= b0 + tol && pb0 < b0 && pa0 < a0 {
+                let v = dp[j] + (a1 - a0);
+                if v > dp[i] {
+                    dp[i] = v;
+                    prev[i] = j;
+                }
+            }
+        }
+    }
+    let mut best = None;
+    for i in 0..k {
+        if best.map(|b: usize| dp[i] > dp[b]).unwrap_or(true) {
+            best = Some(i);
+        }
+    }
+    let mut chain = Vec::new();
+    let mut cur = best;
+    while let Some(i) = cur {
+        chain.push(cand[i]);
+        cur = if prev[i] == usize::MAX { None } else { Some(prev[i]) };
+    }
+    chain.reverse();
+    let mut last_a = 0usize;
+    let mut last_b = 0usize;
+    for (a0, a1, b0) in chain {
+        let shift = last_a.saturating_sub(a0).max(last_b.saturating_sub(b0));
+        let (a0, b0) = (a0 + shift, b0 + shift);
+        if a0 >= a1 {
+            continue;
+        }
+        let len = a1 - a0;
+        last_a = a1;
+        last_b = b0 + len;
+        map.segs.push(Seg {
+            a0: a0 as f64 / fps,
+            a1: a1 as f64 / fps,
+            b0: b0 as f64 / speed / fps,
+            b1: (b0 + len) as f64 / speed / fps,
+        });
+    }
+    map
+}

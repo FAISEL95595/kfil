@@ -119,6 +119,22 @@ fn main() -> Result<()> {
                 println!("{} groups", groups.len());
             }
         }
+        "map" => {
+            let eng = Engine::new(&db, None)?;
+            let ids: Vec<i64> = rules.roots.iter().filter_map(|r| std::path::Path::new(r).file_name().and_then(|n| n.to_str()).and_then(|n| n.parse().ok())).collect();
+            if ids.len() != 2 {
+                usage();
+            }
+            match eng.segment_map(ids[0], ids[1])? {
+                Some((m, src)) => {
+                    println!("source {src} speed {:.3} a_len {:.1} b_len {:.1} shared {:.1}", m.speed, m.a_len, m.b_len, m.shared());
+                    for x in &m.segs {
+                        println!("  a {:7.1} - {:7.1}   b {:7.1} - {:7.1}", x.a0, x.a1, x.b0, x.b1);
+                    }
+                }
+                None => println!("no fingerprints"),
+            }
+        }
         "bench" => {
             let dev = Device::local();
             let b = level::benchmark();

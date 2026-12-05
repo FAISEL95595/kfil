@@ -176,14 +176,8 @@ impl Store {
     pub fn finish_walk(&mut self, scan: i64, roots: &[String]) -> Result<usize> {
         self.commit()?;
         self.begin()?;
-        let mut gone = 0usize;
-        for root in roots {
-            let like = format!("{}%", root.replace('%', "\\%").replace('_', "\\_"));
-            gone += self.conn.execute(
-                "UPDATE files SET gone=1 WHERE seen<? AND gone=0 AND path LIKE ? ESCAPE '\\'",
-                params![scan, like],
-            )?;
-        }
+        let _ = roots;
+        let gone = self.conn.execute("UPDATE files SET gone=1 WHERE seen<? AND gone=0", params![scan])?;
         let moved: Vec<(i64, i64, String)> = {
             let mut st = self.conn.prepare(
                 "SELECT n.id, o.id, n.path FROM files n JOIN files o

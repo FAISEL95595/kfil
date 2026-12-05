@@ -182,9 +182,8 @@ fun ScanScreen(core: Core, openResults: () -> Unit) {
     }
     val legacyPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { access = Files.hasAccess(ctx) }
     val notifPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-    val tree = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        uri?.let { Files.treeToPath(it) }?.let { p -> core.updateSettings { st -> st.copy(roots = (st.roots + p).distinct()) } }
-    }
+    var picking by remember { mutableStateOf(false) }
+    if (picking) FolderPicker(onPick = { p -> picking = false; core.updateSettings { st -> st.copy(roots = (st.roots + p).distinct()) } }, onDismiss = { picking = false })
     val locked = s.state == "running" || s.state == "paused"
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp)) {
         if (!access) {
@@ -234,7 +233,7 @@ fun ScanScreen(core: Core, openResults: () -> Unit) {
                     TextButton(onClick = { core.updateSettings { it.copy(roots = it.roots - r) } }, enabled = !locked) { Text(L.remove) }
                 }
             }
-            OutlinedButton(onClick = { tree.launch(null) }, enabled = !locked) { Text(L.addFolder) }
+            OutlinedButton(onClick = { picking = true }, enabled = !locked) { Text(L.addFolder) }
         }
         Section(L.kinds) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -377,29 +376,17 @@ fun GroupScreen(core: Core, id: Long) {
     val groups by core.groups.collectAsState()
     val gv = groups.firstOrNull { it.group.id == id } ?: return
     val g = gv.group
-    var player by remember { mutableStateOf<MediaPlayer?>(null) }
-    var playing by remember { mutableStateOf<Long?>(null) }
-    DisposableEffect(Unit) { onDispose { player?.release() } }
-    fun play(m: FfiMember, at: Double) {
-        player?.release()
-        player = null
-        if (playing == m.id) { playing = null; return }
-        runCatching {
-            MediaPlayer().apply {
-                setDataSource(m.path)
-                prepare()
-                seekTo((at * 1000).toInt())
-                start()
-                setOnCompletionListener { playing = null }
-            }
-        }.onSuccess { player = it; playing = m.id }
-    }
+    val session = remember(id) { org.kfil.shared.CompareSession(core.engine, g, ExoAudio(ctx)) }
+    DisposableEffect(session) { onDispose { session.close() } }
     LazyColumn(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item { Text(L.rel(g.top) + " · " + g.members.size, fontWeight = FontWeight.SemiBold, fontSize = 17.sp) }
+        item {
+            Text(L.rel(g.top) + " · " + g.members.size, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+            if (session.usable) org.kfil.shared.CompareControls(session)
+        }
         items(Links.ordered(g), key = { it.id }) { m ->
             val selected = m.id in gv.selected
             val link = Links.forMember(g, m)
-            val start = Links.startOf(link, m)
+            val index = session.members.indexOfFirst { it.id == m.id }
             Column(Modifier.fillMaxWidth().border(1.dp, if (selected) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp)).padding(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Thumb(m, Modifier.size(110.dp, 82.dp))
@@ -415,10 +402,8 @@ fun GroupScreen(core: Core, id: Long) {
                         Text(if (selected) L.toDelete else L.keep, fontSize = 11.sp, color = if (selected) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
                     }
                 }
-                Row {
-                    TextButton(onClick = { Files.open(ctx, m.path) }) { Text(L.open) }
-                    if (m.kind == "audio" || m.kind == "video") TextButton(onClick = { play(m, start) }) { Text(if (playing == m.id) L.stopPlay else L.play) }
-                }
+                if (session.usable && index >= 0) org.kfil.shared.MemberPlayback(session, m, index)
+                TextButton(onClick = { Files.open(ctx, m.path) }) { Text(L.open) }
             }
         }
     }
@@ -427,9 +412,8 @@ fun GroupScreen(core: Core, id: Long) {
 @Composable
 fun SettingsScreen(core: Core) {
     val s by core.settings.collectAsState()
-    val tree = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        uri?.let { Files.treeToPath(it) }?.let { p -> core.updateSettings { st -> st.copy(preferred = p) }; core.refresh() }
-    }
+    var picking by remember { mutableStateOf(false) }
+    if (picking) FolderPicker(onPick = { p -> picking = false; core.updateSettings { st -> st.copy(preferred = p) }; core.refresh() }, onDismiss = { picking = false })
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp)) {
         Section(L.settings) {
             Row(verticalAlignment = Alignment.CenterVertically) { Text(L.onlyCharging, Modifier.weight(1f)); Switch(s.onlyCharging, { v -> core.updateSettings { it.copy(onlyCharging = v) } }) }
@@ -456,7 +440,7 @@ fun SettingsScreen(core: Core) {
         Section(L.preferred) {
             Text(s.preferred.ifBlank { L.none }, fontSize = 13.sp, style = androidx.compose.ui.text.TextStyle(textDirection = androidx.compose.ui.text.style.TextDirection.Content))
             Row {
-                TextButton(onClick = { tree.launch(null) }) { Text(L.addFolder) }
+                TextButton(onClick = { picking = true }) { Text(L.addFolder) }
                 if (s.preferred.isNotBlank()) TextButton(onClick = { core.updateSettings { it.copy(preferred = "") }; core.refresh() }) { Text(L.remove) }
             }
         }
