@@ -10,9 +10,9 @@ RepoType: git
 Repo: https://github.com/FAISEL95595/kfil.git
 
 Builds:
-  - versionName: 1.2.0
-    versionCode: 3
-    commit: v1.2.0
+  - versionName: 1.2.1
+    versionCode: 4
+    commit: v1.2.1
     subdir: apps/android
     sudo:
       - apt-get update
@@ -35,5 +35,5 @@ Builds:
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags
-CurrentVersion: 1.2.0
-CurrentVersionCode: 3
+CurrentVersion: 1.2.1
+CurrentVersionCode: 4

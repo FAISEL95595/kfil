@@ -79,7 +79,14 @@ import uniffi.kfil_ffi.FfiMember
 import javax.swing.JFileChooser
 import javax.swing.UIManager
 
-fun main() {
+fun main(args: Array<String>) {
+    if (args.contains("--selftest")) {
+        val c = Core(java.io.File(System.getProperty("java.io.tmpdir"), "kfil-selftest").apply { mkdirs() }, null, Platform.ffmpegDir) { Platform.builtinModel() }
+        val model = Platform.builtinModel()
+        val check = model?.let { uniffi.kfil_ffi.checkModel(it) }
+        println("KFIL-SELFTEST engine=${uniffi.kfil_ffi.engineVersion()} state=${c.engine.status().state} video=${c.engine.hasVideoDecoder()} model=${model != null} modelOk=${check?.ok}")
+        kotlin.system.exitProcess(if (model != null && check?.ok == true) 0 else 3)
+    }
     runCatching { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()) }
     val core = Core(Platform.dataDir, null, Platform.ffmpegDir) { Platform.builtinModel() }
     core.loadSettings(Settings(roots = Platform.defaultRoots()))
@@ -307,11 +314,11 @@ fun GroupList(core: Core, current: Long?, onPick: (Long) -> Unit, modifier: Modi
         var result by remember { mutableStateOf<String?>(null) }
         var undoBatch by remember { mutableStateOf<Long?>(null) }
         Text("${L.toDelete}: $selCount · ${Fmt.bytes(selBytes)}", Modifier.padding(top = 8.dp), fontWeight = FontWeight.Medium)
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = { core.selectSuggested(false) }) { Text(L.clearAll) }
-            TextButton(onClick = { core.selectSuggested(true) }) { Text(L.selectAll) }
-            Button(onClick = { confirm = true }, enabled = selCount > 0) { Text(L.deleteSelected) }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = { core.selectSuggested(false) }) { Text(L.clearAll, maxLines = 1) }
+            TextButton(onClick = { core.selectSuggested(true) }) { Text(L.selectAll, maxLines = 1) }
         }
+        Button(onClick = { confirm = true }, enabled = selCount > 0, modifier = Modifier.fillMaxWidth()) { Text(L.deleteSelected, maxLines = 1) }
         result?.let {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(it, Modifier.weight(1f), fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)

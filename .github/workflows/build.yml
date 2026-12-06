@@ -64,7 +64,12 @@ jobs:
       - name: Package MSI
         working-directory: apps
         shell: bash
-        run: ./gradlew --no-daemon :desktop:packageReleaseMsi
+        run: ./gradlew --no-daemon :desktop:packageReleaseMsi :desktop:createReleaseDistributable
+      - name: Self-test the packaged app
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          apps/desktop/build/compose/binaries/main-release/app/Kfil/Kfil.exe --selftest
       - uses: actions/upload-artifact@v4
         with:
           name: kfil-windows
@@ -81,7 +86,11 @@ jobs:
           java-version: "21"
       - run: ./tools/gen-bindings.sh && ./tools/fetch-models.sh
       - working-directory: apps
-        run: ./gradlew --no-daemon :desktop:packageReleaseDeb
+        run: ./gradlew --no-daemon :desktop:packageReleaseDeb :desktop:createReleaseDistributable
+      - name: Self-test the packaged app
+        timeout-minutes: 5
+        run: |
+          apps/desktop/build/compose/binaries/main-release/app/Kfil/bin/Kfil --selftest
       - uses: actions/upload-artifact@v4
         with:
           name: kfil-linux
@@ -98,7 +107,11 @@ jobs:
           java-version: "21"
       - run: ./tools/gen-bindings.sh && ./tools/fetch-models.sh
       - working-directory: apps
-        run: ./gradlew --no-daemon :desktop:packageReleaseDmg
+        run: ./gradlew --no-daemon :desktop:packageReleaseDmg :desktop:createReleaseDistributable
+      - name: Self-test the packaged app
+        timeout-minutes: 5
+        run: |
+          apps/desktop/build/compose/binaries/main-release/app/Kfil.app/Contents/MacOS/Kfil --selftest
       - uses: actions/upload-artifact@v4
         with:
           name: kfil-macos
