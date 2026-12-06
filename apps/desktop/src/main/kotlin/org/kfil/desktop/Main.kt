@@ -116,6 +116,14 @@ fun main(args: Array<String>) {
             icon = AppIcon,
             state = rememberWindowState(size = DpSize(1360.dp, 860.dp)),
         ) {
+            val st by core.settings.collectAsState()
+            val sysDark = androidx.compose.foundation.isSystemInDarkTheme()
+            val dark = when (st.theme) {
+                "dark" -> true
+                "light" -> false
+                else -> sysDark
+            }
+            LaunchedEffect(dark) { Platform.darkTitleBar(window, dark) }
             App(core)
         }
     }
@@ -124,7 +132,12 @@ fun main(args: Array<String>) {
 @Composable
 fun App(core: Core) {
     val settings by core.settings.collectAsState()
-    val dark = remember { runCatching { javax.swing.UIManager.getColor("Panel.background")?.let { (it.red + it.green + it.blue) / 3 < 100 } }.getOrNull() ?: false }
+    val system = androidx.compose.foundation.isSystemInDarkTheme()
+    val dark = when (settings.theme) {
+        "dark" -> true
+        "light" -> false
+        else -> system
+    }
     MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
         CompositionLocalProvider(LocalLayoutDirection provides if (L.he) LayoutDirection.Rtl else LayoutDirection.Ltr) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -249,6 +262,8 @@ fun SidePanel(core: Core, s: Settings, modifier: Modifier) {
         if (chosen == "Full") ModelSection(core, s, locked)
 
         SectionTitle(L.settings)
+        Text(L.theme, fontSize = 14.sp)
+        org.kfil.shared.ThemePicker(core, s.theme)
         SwitchRow(L.skipSystem, s.skipSystem, !locked) { v -> core.updateSettings { it.copy(skipSystem = v) } }
         SwitchRow(L.hidden, s.hidden, !locked) { v -> core.updateSettings { it.copy(hidden = v) } }
         SwitchRow(L.partial, s.partial) { v -> core.updateSettings { it.copy(partial = v) }; core.refresh() }

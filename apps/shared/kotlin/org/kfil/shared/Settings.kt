@@ -20,6 +20,7 @@ data class Settings(
     val language: String = "",
     val model: String = "builtin",
     val similarThreshold: Float = 0f,
+    val theme: String = "",
 ) {
     fun save(f: File) {
         val p = Properties()
@@ -39,6 +40,7 @@ data class Settings(
         p["language"] = language
         p["model"] = model
         p["similarThreshold"] = similarThreshold.toString()
+        p["theme"] = theme
         f.parentFile?.mkdirs()
         val tmp = File(f.path + ".tmp")
         tmp.outputStream().use { p.store(it, null) }
@@ -68,6 +70,7 @@ data class Settings(
                 language = p.getProperty("language") ?: defaults.language,
                 model = p.getProperty("model") ?: defaults.model,
                 similarThreshold = p.getProperty("similarThreshold")?.toFloatOrNull() ?: defaults.similarThreshold,
+                theme = p.getProperty("theme") ?: defaults.theme,
             )
         }
     }

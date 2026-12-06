@@ -108,7 +108,11 @@ class MainActivity : ComponentActivity() {
 fun Root(core: Core) {
     val ctx = LocalContext.current
     val settings by core.settings.collectAsState()
-    val dark = isSystemInDarkTheme()
+    val dark = when (settings.theme) {
+        "dark" -> true
+        "light" -> false
+        else -> isSystemInDarkTheme()
+    }
     val scheme = when {
         Build.VERSION.SDK_INT >= 31 && dark -> dynamicDarkColorScheme(ctx)
         Build.VERSION.SDK_INT >= 31 -> dynamicLightColorScheme(ctx)
@@ -415,6 +419,7 @@ fun SettingsScreen(core: Core) {
     var picking by remember { mutableStateOf(false) }
     if (picking) FolderPicker(onPick = { p -> picking = false; core.updateSettings { st -> st.copy(preferred = p) }; core.refresh() }, onDismiss = { picking = false })
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp)) {
+        Section(L.theme) { org.kfil.shared.ThemePicker(core, s.theme) }
         Section(L.settings) {
             Row(verticalAlignment = Alignment.CenterVertically) { Text(L.onlyCharging, Modifier.weight(1f)); Switch(s.onlyCharging, { v -> core.updateSettings { it.copy(onlyCharging = v) } }) }
             Row(verticalAlignment = Alignment.CenterVertically) { Text(L.hidden, Modifier.weight(1f)); Switch(s.hidden, { v -> core.updateSettings { it.copy(hidden = v) } }) }

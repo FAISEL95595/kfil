@@ -28,6 +28,21 @@ object Platform {
         res?.takeIf { File(it, exe).exists() }?.path
     }
 
+    private interface Dwm : com.sun.jna.Library {
+        fun DwmSetWindowAttribute(hwnd: com.sun.jna.Pointer, attr: Int, value: com.sun.jna.ptr.IntByReference, size: Int): Int
+    }
+
+    fun darkTitleBar(window: java.awt.Window, dark: Boolean) {
+        if (!windows) return
+        runCatching {
+            val dwm = com.sun.jna.Native.load("dwmapi", Dwm::class.java)
+            val hwnd = com.sun.jna.Pointer(com.sun.jna.Native.getWindowID(window))
+            val v = com.sun.jna.ptr.IntByReference(if (dark) 1 else 0)
+            if (dwm.DwmSetWindowAttribute(hwnd, 20, v, 4) != 0) dwm.DwmSetWindowAttribute(hwnd, 19, v, 4)
+            window.repaint()
+        }
+    }
+
     fun builtinModel(): String? {
         val name = "models/mobilenetv2-12.onnx"
         val res = System.getProperty("compose.application.resources.dir")
